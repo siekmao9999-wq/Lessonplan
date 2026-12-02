@@ -334,6 +334,306 @@ export function getMathFractionsArithmeticDiagram(): string {
   `;
 }
 
+// 5d-2. Mathematics: Real Number Line & Relative Integers (សញ្ញាណនៃចំនួនគត់រ៉ឺឡាទីវនៅលើអ័ក្សចំនួន / បន្ទាត់ចំនួនពិត)
+export function getMathRealNumberLineDiagram(): string {
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 200" width="100%" height="100%">
+      <defs>
+        <!-- Arrowhead markers -->
+        <marker id="numlineArrowR" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+          <path d="M 0 1 L 7 4 L 0 7 z" fill="#0f172a"/>
+        </marker>
+        <marker id="numlineArrowL" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto">
+          <path d="M 7 1 L 0 4 L 7 7 z" fill="#0f172a"/>
+        </marker>
+        <marker id="bracketR" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M 0 0 L 5 3 L 0 6 z" fill="#059669"/>
+        </marker>
+        <marker id="bracketL" markerWidth="6" markerHeight="6" refX="1" refY="3" orient="auto">
+          <path d="M 5 0 L 0 3 L 5 6 z" fill="#dc2626"/>
+        </marker>
+        <linearGradient id="headerGradNumline" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#1e3a8a"/>
+          <stop offset="100%" stop-color="#0284c7"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Background Canvas -->
+      <rect width="580" height="200" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+      <!-- Header Banner -->
+      <rect x="0" y="0" width="580" height="32" rx="12" fill="url(#headerGradNumline)"/>
+      <rect x="0" y="22" width="580" height="10" fill="url(#headerGradNumline)"/>
+      <text x="290" y="21" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="12" fill="#ffffff" text-anchor="middle">
+        📏 គណិតវិទ្យា៖ សញ្ញាណនៃចំនួនគត់រ៉ឺឡាទីវនៅលើអ័ក្សចំនួន (បន្ទាត់ចំនួនពិត)
+      </text>
+
+      <!-- SYMMETRIC OPPOSITE NUMBERS ARC (Between -3 and +3) -->
+      <path d="M 164 54 Q 290 30 416 54" fill="none" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="3,3"/>
+      <rect x="195" y="30" width="190" height="16" rx="4" fill="#f5f3ff" stroke="#ddd6fe"/>
+      <text x="290" y="42" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="8.5" fill="#6d28d9" text-anchor="middle">
+        ចំនួនផ្ទុយគ្នា (-៣ និង +៣) ៖ ចម្ងាយស្មើគ្នាពីគល់ O
+      </text>
+
+      <!-- Point Callouts -->
+      <text x="164" y="65" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="10.5" fill="#dc2626" text-anchor="middle">
+        A (-៣)
+      </text>
+      <text x="290" y="65" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#d97706" text-anchor="middle">
+        O (គល់ ០)
+      </text>
+      <text x="458" y="65" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="10.5" fill="#059669" text-anchor="middle">
+        B (+៤)
+      </text>
+
+      <!-- MAIN REAL NUMBER LINE AXIS (x'Ox) -->
+      <line x1="30" y1="80" x2="550" y2="80" stroke="#0f172a" stroke-width="2.5" marker-end="url(#numlineArrowR)" marker-start="url(#numlineArrowL)"/>
+      <text x="22" y="84" font-family="'Cambria Math', serif" font-weight="bold" font-size="11" fill="#64748b" text-anchor="end">x'</text>
+      <text x="558" y="84" font-family="'Cambria Math', serif" font-weight="bold" font-size="11" fill="#0284c7" text-anchor="start">x</text>
+
+      <!-- TICKS AND VALUES: step = 42px, center O at 290 -->
+      <!-- -5 -->
+      <line x1="80" y1="74" x2="80" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="80" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#dc2626" text-anchor="middle">-5</text>
+
+      <!-- -4 -->
+      <line x1="122" y1="74" x2="122" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="122" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#dc2626" text-anchor="middle">-4</text>
+
+      <!-- -3 (Point A) -->
+      <line x1="164" y1="71" x2="164" y2="89" stroke="#dc2626" stroke-width="2.4"/>
+      <circle cx="164" cy="80" r="4.5" fill="#dc2626"/>
+      <text x="164" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="12" fill="#dc2626" text-anchor="middle">-3</text>
+
+      <!-- -2 -->
+      <line x1="206" y1="74" x2="206" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="206" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#dc2626" text-anchor="middle">-2</text>
+
+      <!-- -1 -->
+      <line x1="248" y1="74" x2="248" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="248" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#dc2626" text-anchor="middle">-1</text>
+
+      <!-- 0 (Origin Point O) -->
+      <line x1="290" y1="69" x2="290" y2="91" stroke="#d97706" stroke-width="3"/>
+      <circle cx="290" cy="80" r="5" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"/>
+      <text x="290" y="100" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="13" fill="#b45309" text-anchor="middle">0</text>
+
+      <!-- +1 -->
+      <line x1="332" y1="74" x2="332" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="332" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#059669" text-anchor="middle">+1</text>
+
+      <!-- +2 -->
+      <line x1="374" y1="74" x2="374" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="374" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#059669" text-anchor="middle">+2</text>
+
+      <!-- +3 -->
+      <line x1="416" y1="71" x2="416" y2="89" stroke="#7c3aed" stroke-width="2.2"/>
+      <circle cx="416" cy="80" r="3.5" fill="#7c3aed"/>
+      <text x="416" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#059669" text-anchor="middle">+3</text>
+
+      <!-- +4 (Point B) -->
+      <line x1="458" y1="71" x2="458" y2="89" stroke="#059669" stroke-width="2.4"/>
+      <circle cx="458" cy="80" r="4.5" fill="#059669"/>
+      <text x="458" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="12" fill="#059669" text-anchor="middle">+4</text>
+
+      <!-- +5 -->
+      <line x1="500" y1="74" x2="500" y2="86" stroke="#0f172a" stroke-width="1.8"/>
+      <text x="500" y="99" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="11" fill="#059669" text-anchor="middle">+5</text>
+
+      <!-- DIRECTION LABELS UNDER TICKS -->
+      <!-- Left direction: Negative -->
+      <line x1="260" y1="108" x2="80" y2="108" stroke="#dc2626" stroke-width="1.4" marker-end="url(#bracketL)"/>
+      <text x="170" y="118" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="8.5" fill="#dc2626" text-anchor="middle">
+        ⟵ ចំនួនគត់អវិជ្ជមាន (តូចជាង ០)
+      </text>
+
+      <!-- Right direction: Positive -->
+      <line x1="320" y1="108" x2="500" y2="108" stroke="#059669" stroke-width="1.4" marker-end="url(#bracketR)"/>
+      <text x="410" y="118" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="8.5" fill="#059669" text-anchor="middle">
+        ចំនួនគត់វិជ្ជមាន (ធំជាង ០) ⟶
+      </text>
+
+      <!-- 3 CONCEPT SUMMARY CARDS -->
+      <!-- Card 1: Negative Integers -->
+      <rect x="14" y="126" width="176" height="50" rx="6" fill="#fef2f2" stroke="#fecaca" stroke-width="1"/>
+      <text x="22" y="139" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="9" fill="#b91c1c">
+        🔴 ចំនួនគត់អវិជ្ជមាន (ℤ⁻)
+      </text>
+      <text x="22" y="152" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#450a0a">
+        • ស្ថិតនៅខាងឆ្វេងចំណុចគល់ ០
+      </text>
+      <text x="22" y="165" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#450a0a">
+        • សញ្ញាដក (-), តូចជាង ០ ជានិច្ច (-a &lt; 0)
+      </text>
+
+      <!-- Card 2: Origin & Absolute Value -->
+      <rect x="198" y="126" width="184" height="50" rx="6" fill="#fffbeb" stroke="#fde68a" stroke-width="1"/>
+      <text x="206" y="139" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="9" fill="#b45309">
+        🟡 ចំណុចគល់ ០ &amp; តម្លៃដាច់ខាត
+      </text>
+      <text x="206" y="152" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#78350f">
+        • ចំណុចគល់ O មានអាប់ស៊ីសស្មើ ០
+      </text>
+      <text x="206" y="165" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#78350f">
+        • តម្លៃដាច់ខាត៖ |-៣| = ៣, |+៤| = ៤
+      </text>
+
+      <!-- Card 3: Positive Integers -->
+      <rect x="390" y="126" width="176" height="50" rx="6" fill="#f0fdf4" stroke="#bbf7d0" stroke-width="1"/>
+      <text x="398" y="139" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="9" fill="#15803d">
+        🟢 ចំនួនគត់វិជ្ជមាន (ℤ⁺)
+      </text>
+      <text x="398" y="152" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#052e16">
+        • ស្ថិតនៅខាងស្តាំចំណុចគល់ ០
+      </text>
+      <text x="398" y="165" font-family="'Kantumruy Pro', sans-serif" font-size="8" fill="#052e16">
+        • សញ្ញាបូក (+), ធំជាង ០ ជានិច្ច (+a &gt; 0)
+      </text>
+
+      <!-- FOOTER MATH NOTATION -->
+      <rect x="14" y="181" width="552" height="15" rx="3" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="290" y="192" font-family="'Cambria Math', 'Kantumruy Pro', sans-serif" font-weight="bold" font-size="8.5" fill="#1e3a8a" text-anchor="middle">
+        សំណុំចំនួនគត់រ៉ឺឡាទីវ ℤ = ℤ⁻ ∪ {0} ∪ ℤ⁺ = {..., -3, -2, -1, 0, +1, +2, +3, ...}
+      </text>
+    </svg>
+  `;
+}
+
+// 5d-3. Mathematics: Sequences & Progressions (ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ / ផលសងរួម d, តួទី n: u_n, ផលបូក S_n)
+export function getMathSequencesDiagram(): string {
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 195" width="100%" height="100%">
+      <defs>
+        <marker id="seqArrowBlue" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M 0 0 L 6 3 L 0 6 z" fill="#0284c7"/>
+        </marker>
+        <marker id="seqArrowEmerald" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M 0 0 L 6 3 L 0 6 z" fill="#059669"/>
+        </marker>
+        <linearGradient id="seqHeaderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0f172a"/>
+          <stop offset="100%" stop-color="#1e3a8a"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Background Canvas -->
+      <rect width="580" height="195" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+
+      <!-- Header Banner -->
+      <rect x="0" y="0" width="580" height="32" rx="12" fill="url(#seqHeaderGrad)"/>
+      <rect x="0" y="22" width="580" height="10" fill="url(#seqHeaderGrad)"/>
+      <text x="290" y="21" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="12" fill="#ffffff" text-anchor="middle">
+        📊 គណិតវិទ្យា៖ ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ (Sequences &amp; Progressions)
+      </text>
+
+      <!-- CARD 1: ស្វ៊ីតនព្វន្ត (Arithmetic Progression) -->
+      <rect x="14" y="40" width="176" height="130" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.3"/>
+      <rect x="14" y="40" width="176" height="24" rx="8" fill="#0284c7"/>
+      <rect x="14" y="56" width="176" height="8" fill="#0284c7"/>
+      <text x="102" y="56" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="10.5" fill="#ffffff" text-anchor="middle">
+        ១. ស្វ៊ីតនព្វន្ត (A.P)
+      </text>
+      <!-- Visual Flow for AP -->
+      <text x="24" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#0369a1">u₁</text>
+      <line x1="38" y1="73" x2="60" y2="73" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seqArrowBlue)"/>
+      <text x="49" y="68" font-family="'Cambria Math', sans-serif" font-size="8" fill="#0284c7" text-anchor="middle">+d</text>
+      <text x="68" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#0369a1">u₂</text>
+      <line x1="82" y1="73" x2="104" y2="73" stroke="#0284c7" stroke-width="1.5" marker-end="url(#seqArrowBlue)"/>
+      <text x="93" y="68" font-family="'Cambria Math', sans-serif" font-size="8" fill="#0284c7" text-anchor="middle">+d</text>
+      <text x="112" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#0369a1">u₃</text>
+      <text x="130" y="76" font-family="'Cambria Math', sans-serif" font-size="10" fill="#0284c7">···</text>
+      <text x="152" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#0369a1">uₙ</text>
+
+      <rect x="20" y="84" width="164" height="20" rx="4" fill="#ffffff" stroke="#bae6fd"/>
+      <text x="102" y="98" font-family="'Cambria Math', serif" font-weight="bold" font-size="11.5" fill="#0c4a6e" text-anchor="middle">
+        uₙ = u₁ + (n - 1)d
+      </text>
+
+      <text x="22" y="120" font-family="'Kantumruy Pro', sans-serif" font-size="8.5" fill="#075985">
+        • ផលសងរួម៖ <tspan font-family="'Cambria Math'" font-weight="bold">d = uₙ₊₁ - uₙ</tspan>
+      </text>
+      <text x="22" y="136" font-family="'Kantumruy Pro', sans-serif" font-size="8.5" fill="#075985">
+        • ផលបូក <tspan font-family="'Cambria Math'">n</tspan> តួដំបូង៖
+      </text>
+      <rect x="20" y="142" width="164" height="22" rx="4" fill="#ffffff" stroke="#bae6fd"/>
+      <text x="102" y="157" font-family="'Cambria Math', serif" font-weight="bold" font-size="10.5" fill="#0369a1" text-anchor="middle">
+        Sₙ = n(u₁ + uₙ) / 2
+      </text>
+
+      <!-- CARD 2: ស្វ៊ីតធរណីមាត្រ (Geometric Progression) -->
+      <rect x="202" y="40" width="176" height="130" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.3"/>
+      <rect x="202" y="40" width="176" height="24" rx="8" fill="#059669"/>
+      <rect x="202" y="56" width="176" height="8" fill="#059669"/>
+      <text x="290" y="56" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="10.5" fill="#ffffff" text-anchor="middle">
+        ២. ស្វ៊ីតធរណីមាត្រ (G.P)
+      </text>
+      <!-- Visual Flow for GP -->
+      <text x="212" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#065f46">u₁</text>
+      <line x1="226" y1="73" x2="248" y2="73" stroke="#059669" stroke-width="1.5" marker-end="url(#seqArrowEmerald)"/>
+      <text x="237" y="68" font-family="'Cambria Math', sans-serif" font-size="8" fill="#059669" text-anchor="middle">×q</text>
+      <text x="256" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#065f46">u₂</text>
+      <line x1="270" y1="73" x2="292" y2="73" stroke="#059669" stroke-width="1.5" marker-end="url(#seqArrowEmerald)"/>
+      <text x="281" y="68" font-family="'Cambria Math', sans-serif" font-size="8" fill="#059669" text-anchor="middle">×q</text>
+      <text x="300" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#065f46">u₃</text>
+      <text x="318" y="76" font-family="'Cambria Math', sans-serif" font-size="10" fill="#059669">···</text>
+      <text x="340" y="76" font-family="'Cambria Math', sans-serif" font-weight="bold" font-size="10" fill="#065f46">uₙ</text>
+
+      <rect x="208" y="84" width="164" height="20" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+      <text x="290" y="98" font-family="'Cambria Math', serif" font-weight="bold" font-size="11.5" fill="#064e3b" text-anchor="middle">
+        uₙ = u₁ · qⁿ⁻¹
+      </text>
+
+      <text x="210" y="120" font-family="'Kantumruy Pro', sans-serif" font-size="8.5" fill="#047857">
+        • ផលធៀបរួម៖ <tspan font-family="'Cambria Math'" font-weight="bold">q = uₙ₊₁ / uₙ (q ≠ 0, 1)</tspan>
+      </text>
+      <text x="210" y="136" font-family="'Kantumruy Pro', sans-serif" font-size="8.5" fill="#047857">
+        • ផលបូក <tspan font-family="'Cambria Math'">n</tspan> តួដំបូង៖
+      </text>
+      <rect x="208" y="142" width="164" height="22" rx="4" fill="#ffffff" stroke="#a7f3d0"/>
+      <text x="290" y="157" font-family="'Cambria Math', serif" font-weight="bold" font-size="10.5" fill="#047857" text-anchor="middle">
+        Sₙ = u₁(1 - qⁿ) / (1 - q)
+      </text>
+
+      <!-- CARD 3: លក្ខណៈគន្លឹះ និងមធ្យម (Properties & Formulas) -->
+      <rect x="390" y="40" width="176" height="130" rx="8" fill="#fdf4ff" stroke="#c026d3" stroke-width="1.3"/>
+      <rect x="390" y="40" width="176" height="24" rx="8" fill="#c026d3"/>
+      <rect x="390" y="56" width="176" height="8" fill="#c026d3"/>
+      <text x="478" y="56" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="10.5" fill="#ffffff" text-anchor="middle">
+        ៣. មធ្យម &amp; លក្ខណៈពិសេស
+      </text>
+
+      <text x="398" y="78" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="9" fill="#86198f">
+        • មធ្យមនព្វន្ត (Arithmetic Mean)៖
+      </text>
+      <rect x="398" y="84" width="160" height="18" rx="3" fill="#ffffff" stroke="#f5d0fe"/>
+      <text x="478" y="97" font-family="'Cambria Math', serif" font-weight="bold" font-size="10.5" fill="#701a75" text-anchor="middle">
+        a, b, c តជាប់គ្នា ⟹ 2b = a + c
+      </text>
+
+      <text x="398" y="117" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="9" fill="#86198f">
+        • មធ្យមធរណីមាត្រ (Geometric Mean)៖
+      </text>
+      <rect x="398" y="122" width="160" height="18" rx="3" fill="#ffffff" stroke="#f5d0fe"/>
+      <text x="478" y="135" font-family="'Cambria Math', serif" font-weight="bold" font-size="10.5" fill="#701a75" text-anchor="middle">
+        a, b, c តជាប់គ្នា ⟹ b² = a · c
+      </text>
+
+      <text x="398" y="153" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="8.5" fill="#a21caf">
+        • ស្វ៊ីតធរណីមាត្រអនន្ត (|q| &lt; 1)៖
+      </text>
+      <text x="478" y="165" font-family="'Cambria Math', serif" font-weight="bold" font-size="9.5" fill="#c026d3" text-anchor="middle">
+        S_∞ = u₁ / (1 - q)
+      </text>
+
+      <!-- Bottom Banner -->
+      <rect x="14" y="174" width="552" height="16" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>
+      <text x="290" y="186" font-family="'Kantumruy Pro', sans-serif" font-size="8.5" fill="#475569" text-anchor="middle">
+        កម្មវិធីសិក្សាគណិតវិទ្យាថ្នាក់ទី១១-១២៖ ស្វ៊ីតនព្វន្ត (ផលសងរួម d)   |   ស្វ៊ីតធរណីមាត្រ (ផលធៀបរួម q)   |   ផលបូក Sₙ
+      </text>
+    </svg>
+  `;
+}
+
 // 5e. Mathematics: Linear Equations & Systems (ពីជគណិត និងប្រព័ន្ធសមីការ)
 export function getMathAlgebraSystemDiagram(): string {
   return `
@@ -374,6 +674,81 @@ export function getMathAlgebraSystemDiagram(): string {
       <!-- Bottom Summary -->
       <rect x="20" y="146" width="500" height="18" rx="4" fill="#ede9fe" stroke="#c4b5fd"/>
       <text x="270" y="159" font-family="serif" font-weight="bold" font-size="10.5" fill="#4338ca" text-anchor="middle">ពិជគណិត៖ សមីការលីនេអ៊ែរ   |   ប្រព័ន្ធសមីការ   |   ផលគុណពិសេស   |   សំណុំចម្លើយ S = {x}</text>
+    </svg>
+  `;
+}
+
+// 5e-2. Mathematics: Balance Scale for Linear Equations (ជញ្ជីងថ្លឹងសមីការដឺក្រេទី១)
+export function getLinearEquationBalanceScaleDiagram(): string {
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 215">
+      <defs>
+        <linearGradient id="scaleStandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#94a3b8"/>
+          <stop offset="50%" stop-color="#475569"/>
+          <stop offset="100%" stop-color="#1e293b"/>
+        </linearGradient>
+        <linearGradient id="bookGreenGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#15803d"/>
+          <stop offset="60%" stop-color="#22c55e"/>
+          <stop offset="100%" stop-color="#166534"/>
+        </linearGradient>
+        <linearGradient id="bookPurpleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#7e22ce"/>
+          <stop offset="60%" stop-color="#a855f7"/>
+          <stop offset="100%" stop-color="#6b21a8"/>
+        </linearGradient>
+      </defs>
+      <rect width="540" height="215" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+      <text x="270" y="23" font-family="'Kantumruy Pro', sans-serif" font-weight="bold" font-size="13" fill="#0f172a" text-anchor="middle">ដ្យាក្រាមជញ្ជីងថ្លឹងសមីការដឺក្រេទី១មានមួយអញ្ញាត (Balance Scale)</text>
+      
+      <!-- Stand & Pivot -->
+      <path d="M 270 46 L 270 148" stroke="#334155" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="270,36 261,50 279,50" fill="#0f172a"/>
+      <circle cx="270" cy="44" r="5" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>
+      <path d="M 230 148 L 310 148 L 290 156 L 250 156 Z" fill="url(#scaleStandGrad)"/>
+      <rect x="235" y="156" width="70" height="6" rx="2" fill="#0f172a"/>
+
+      <!-- Balanced Beam -->
+      <line x1="120" y1="48" x2="420" y2="48" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+      <circle cx="120" cy="48" r="4.5" fill="#0284c7"/>
+      <circle cx="420" cy="48" r="4.5" fill="#0284c7"/>
+
+      <!-- Left Pan Cords & Pan -->
+      <line x1="120" y1="48" x2="82" y2="114" stroke="#64748b" stroke-width="1.5"/>
+      <line x1="120" y1="48" x2="158" y2="114" stroke="#64748b" stroke-width="1.5"/>
+      <ellipse cx="120" cy="115" rx="44" ry="7" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+
+      <!-- Left Pan Object: Green Book (x + 3) -->
+      <polygon points="90,102 146,96 150,106 94,112" fill="url(#bookGreenGrad)" stroke="#14532d" stroke-width="1"/>
+      <polygon points="90,102 94,112 90,114 86,104" fill="#14532d"/>
+      <polygon points="94,112 150,106 148,109 92,115" fill="#f8fafc" stroke="#cbd5e1" stroke-width="0.5"/>
+      <rect x="94" y="78" width="52" height="18" rx="4" fill="#dcfce7" stroke="#86efac" stroke-width="1"/>
+      <text x="120" y="91" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif" font-style="italic" font-weight="bold" font-size="13" fill="#15803d" text-anchor="middle">x + 3</text>
+
+      <!-- Center Equal Sign -->
+      <circle cx="270" cy="100" r="16" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="270" y="107" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif" font-weight="bold" font-size="20" fill="#0284c7" text-anchor="middle">=</text>
+
+      <!-- Right Pan Cords & Pan -->
+      <line x1="420" y1="48" x2="382" y2="114" stroke="#64748b" stroke-width="1.5"/>
+      <line x1="420" y1="48" x2="458" y2="114" stroke="#64748b" stroke-width="1.5"/>
+      <ellipse cx="420" cy="115" rx="44" ry="7" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+
+      <!-- Right Pan Objects: Purple Books Stack (5) -->
+      <polygon points="390,105 446,99 450,109 394,115" fill="url(#bookPurpleGrad)" stroke="#581c87" stroke-width="1"/>
+      <polygon points="392,97 448,91 452,101 396,107" fill="url(#bookPurpleGrad)" stroke="#581c87" stroke-width="1"/>
+      <rect x="402" y="76" width="36" height="18" rx="4" fill="#f3e8ff" stroke="#d8b4fe" stroke-width="1"/>
+      <text x="420" y="89" font-family="'Cambria Math', 'STIX Two Math', 'Times New Roman', serif" font-weight="bold" font-size="13" fill="#7e22ce" text-anchor="middle">5</text>
+
+      <!-- Bottom Caption Bar -->
+      <rect x="25" y="168" width="490" height="38" rx="6" fill="#f0f9ff" stroke="#bae6fd" stroke-width="1.2"/>
+      <text x="270" y="184" font-family="'Kantumruy Pro', sans-serif" font-size="11" fill="#1e293b" text-anchor="middle">
+        តាងផ្នែកម្ខាងៗនៃជញ្ជីងដោយ <tspan font-family="'Cambria Math', 'Times New Roman', serif" font-style="italic" font-weight="bold" fill="#0284c7">x + 3</tspan> និង <tspan font-family="'Cambria Math', 'Times New Roman', serif" font-weight="bold" fill="#7e22ce">5</tspan>
+      </text>
+      <text x="270" y="199" font-family="'Kantumruy Pro', sans-serif" font-size="11" fill="#0369a1" font-weight="bold" text-anchor="middle">
+        គេបានសមីការ ៖ <tspan font-family="'Cambria Math', 'Times New Roman', serif" font-style="italic">x</tspan> + 3 = 5  (សមីការដឺក្រេទី១មានមួយអញ្ញាត)
+      </text>
     </svg>
   `;
 }
@@ -912,12 +1287,335 @@ export function getDynamicLessonDiagram(
   `;
 }
 
+// 14. Activity-Tailored Diagram Generator (Strictly matches Lesson Content & Teacher/Student Activity)
+export interface ActivityTailoredDiagramOptions {
+  subject: string;
+  grade?: string;
+  chapter?: string;
+  lessonTitle?: string;
+  subTopic?: string;
+  stepKey?: string;
+  stepName?: string;
+  activityTitle?: string;
+  lessonContent?: string;
+  teacherActivity?: string;
+  studentActivity?: string;
+  exerciseQuestion?: string;
+  focusStyle?: string;
+}
+
+export function generateActivityTailoredSvg(options: ActivityTailoredDiagramOptions): string {
+  const {
+    subject = 'មុខវិជ្ជា',
+    grade = '',
+    chapter = '',
+    lessonTitle = '',
+    subTopic = '',
+    stepName = '',
+    activityTitle = '',
+    lessonContent = '',
+    teacherActivity = '',
+    studentActivity = '',
+    exerciseQuestion = '',
+  } = options;
+
+  const fullText = (
+    subject + ' ' +
+    chapter + ' ' +
+    lessonTitle + ' ' +
+    subTopic + ' ' +
+    stepName + ' ' +
+    activityTitle + ' ' +
+    lessonContent
+  ).toLowerCase();
+
+  const sLower = (subject || '').toLowerCase();
+
+  // 1. SEQUENCES & PROGRESSIONS (ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ)
+  if (
+    fullText.includes('ស្វ៊ីត') ||
+    fullText.includes('នព្វន្ត') ||
+    (fullText.includes('ធរណីមាត្រ') && (fullText.includes('ផលធៀបរួម') || fullText.includes('ស្វ៊ីត') || fullText.includes('តួទី'))) ||
+    fullText.includes('ផលសងរួម') ||
+    fullText.includes('ផលសង្ខេប') ||
+    fullText.includes('កូទី') ||
+    fullText.includes('តួទី') ||
+    fullText.includes('u_n') ||
+    fullText.includes('u1') ||
+    fullText.includes('progression') ||
+    fullText.includes('sequence')
+  ) {
+    return getMathSequencesDiagram();
+  }
+
+  // 2. REAL NUMBER LINE / NUMBER AXIS (Strictly for Number line & Directed/Relative Integers)
+  const isNumberLineMatch =
+    fullText.includes('អ័ក្សចំនួន') ||
+    fullText.includes('បន្ទាត់ចំនួន') ||
+    fullText.includes('រ៉ឺឡាទីវ') ||
+    fullText.includes('រ៉ឺឡាទីប') ||
+    fullText.includes('រឺឡាទីវ') ||
+    fullText.includes('រឺឡាទីប') ||
+    fullText.includes('ចំនួនគត់រ៉ឺឡាទី') ||
+    fullText.includes('number line') ||
+    (fullText.includes('អ័ក្ស') && (fullText.includes('x\'ox') || fullText.includes('គល់ ០') || fullText.includes('កូអរដោនេ')));
+
+  if (isNumberLineMatch) {
+    return getMathRealNumberLineDiagram();
+  }
+
+  // 3. MATHEMATICS ROUTING: Always return an actual visual math diagram based on topic
+  if (fullText.includes('គណិត') || fullText.includes('math')) {
+    if (fullText.includes('លីមីត') || fullText.includes('ដេរីវេ') || fullText.includes('អាំងតេក្រាល') || fullText.includes('calculus')) {
+      return getMathCalculusDiagram();
+    }
+    if (fullText.includes('វ៉ិចទ័រ') || fullText.includes('vector') || fullText.includes('ស្កាលែ') || fullText.includes('ណ័រម៉')) {
+      return getMathVectorDiagram();
+    }
+    if (fullText.includes('តក្ក') || fullText.includes('សំណើ') || fullText.includes('តម្លៃពិត') || fullText.includes('logic')) {
+      return getMathLogicPropositionDiagram();
+    }
+    if (fullText.includes('ដឺក្រេទី២') || fullText.includes('ឌីសគ្រីមីណង់') || fullText.includes('ដេលតា') || fullText.includes('ប៉ារ៉ាបូល') || fullText.includes('quadratic')) {
+      return getMathQuadraticDiagram();
+    }
+    if (fullText.includes('ពីតាក័រ') || fullText.includes('ត្រីកោណ') || fullText.includes('ស៊ីនុស') || fullText.includes('កូស៊ីនុស') || fullText.includes('តង់សង់')) {
+      return getMathGeometryDiagram();
+    }
+    if (fullText.includes('បរិមាត្រ') || fullText.includes('ផ្ទៃក្រឡា') || fullText.includes('មាឌ') || fullText.includes('ស៊ីឡាំង') || fullText.includes('ស្វ៊ែរ') || fullText.includes('កោន')) {
+      return getMathShapesAreaVolumeDiagram();
+    }
+    if (fullText.includes('ប្រភាគ') || fullText.includes('ទសភាគ') || fullText.includes('ភាគរយ') || fullText.includes('pemdas')) {
+      return getMathFractionsArithmeticDiagram();
+    }
+    if (fullText.includes('សមីការ') || fullText.includes('ប្រព័ន្ធសមីការ') || fullText.includes('ពីជគណិត')) {
+      return getMathAlgebraSystemDiagram();
+    }
+    if (fullText.includes('ស្ថិតិ') || fullText.includes('មធ្យមភាគ') || fullText.includes('ប្រូបាប') || fullText.includes('probability')) {
+      return getMathStatisticsProbabilityDiagram();
+    }
+    if (fullText.includes('ចំណោទ') || fullText.includes('polya')) {
+      return getMathProblemSolvingPolyaDiagram();
+    }
+    // Universal Math concept diagram tailored to lesson title and chapter
+    return getMathUniversalConceptDiagram((subTopic || lessonTitle || subject), (chapter || 'រូបមន្ត និងដំណោះស្រាយ'));
+  }
+
+  // 4. PHYSICS (រូបវិទ្យា)
+  if (sLower.includes('រូប') || sLower.includes('physic')) {
+    if (fullText.includes('អុបទិច') || fullText.includes('ពន្លឺ') || fullText.includes('កញ្ចក់') || fullText.includes('កែវ') || fullText.includes('optics')) {
+      return getPhysicsOpticsDiagram();
+    }
+    if (fullText.includes('អគ្គិសនី') || fullText.includes('សៀគ្វី') || fullText.includes('ចរន្ត') || fullText.includes('តង់ស្យុង') || fullText.includes('electric')) {
+      return getPhysicsElectricityDiagram();
+    }
+    if (fullText.includes('សីតុណ្ហភាព') || fullText.includes('កម្តៅ') || fullText.includes('ទែម៉ូ') || fullText.includes('temp')) {
+      return getPhysicsTemperatureDiagram();
+    }
+    return getPhysicsMechanicsDiagram();
+  }
+
+  // 5. CHEMISTRY (គីមីវិទ្យា)
+  if (sLower.includes('គីមី') || sLower.includes('chem')) {
+    if (fullText.includes('ph') || fullText.includes('អាស៊ីត') || fullText.includes('បាស') || fullText.includes('acid') || fullText.includes('base')) {
+      return getChemistryPhDiagram();
+    }
+    return getChemistryReactionsDiagram();
+  }
+
+  // 6. BIOLOGY (ជីវវិទ្យា)
+  if (sLower.includes('ជីវ') || sLower.includes('bio')) {
+    if (fullText.includes('មែនដែល') || fullText.includes('ហ្សែន') || fullText.includes('កាម៉ែត') || fullText.includes('f1') || fullText.includes('f2') || fullText.includes('mendel') || fullText.includes('genetic')) {
+      return getBiologyGeneticsDiagram();
+    }
+    return getBiologyCellDiagram();
+  }
+
+  // 7. EARTH SCIENCE & GEOGRAPHY (ផែនដីវិទ្យា / ភូមិវិទ្យា)
+  if (sLower.includes('ផែនដី') || sLower.includes('ភូមិ') || sLower.includes('earth') || sLower.includes('geo')) {
+    return getEarthWaterCycleDiagram();
+  }
+
+  // 8. KHMER LITERATURE & LANGUAGE (ភាសាខ្មែរ / អក្សរសិល្ប៍)
+  if (sLower.includes('ខ្មែរ') || sLower.includes('អក្សរ') || sLower.includes('តែង')) {
+    return getKhmerLiteratureDiagram();
+  }
+
+  let themeColor = '#2563eb'; // blue
+  let themeBg = '#eff6ff';
+  let themeBorder = '#bfdbfe';
+  let badgeIcon = '📚';
+
+  if (sLower.includes('ប្រវត្តិ') || sLower.includes('history')) {
+    themeColor = '#b45309'; // amber-700
+    themeBg = '#fefce8';
+    themeBorder = '#fef08a';
+    badgeIcon = '🏛️';
+  } else if (sLower.includes('ព័ត៌មាន') || sLower.includes('ict') || sLower.includes('កុំព្យូទ័រ')) {
+    themeColor = '#4f46e5'; // indigo
+    themeBg = '#eef2ff';
+    themeBorder = '#c7d2fe';
+    badgeIcon = '💻';
+  }
+
+  // Safe texts
+  const escapeSvgText = (str: string) =>
+    (str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  const cleanActivity = escapeSvgText((activityTitle || stepName || 'សកម្មភាពមេរៀន').slice(0, 48));
+  const cleanLesson = escapeSvgText((subTopic || lessonTitle || subject).slice(0, 40));
+  const cleanGrade = escapeSvgText(grade ? `(${grade})` : '');
+
+  // Extract clean bullet points from content
+  const cleanContentText = lessonContent.replace(/\r?\n+/g, ' ').trim();
+  const c1 = escapeSvgText(cleanContentText.slice(0, 32) || 'ខ្លឹមសារគោលនៃមេរៀន');
+  const c2 = escapeSvgText(cleanContentText.slice(32, 64) || 'ទ្រឹស្តីបទ/រូបមន្ត/ដំណើរការ');
+  const c3 = escapeSvgText(cleanContentText.slice(64, 96) || 'ចំណុចគន្លឹះដែលត្រូវចងចាំ');
+
+  // Teacher activity points
+  const cleanTeacherText = teacherActivity.replace(/\r?\n+/g, ' ').trim();
+  const t1 = escapeSvgText(cleanTeacherText.slice(0, 30) || 'គ្រូពន្យល់ និងដាក់សំនួរ');
+  const t2 = escapeSvgText(cleanTeacherText.slice(30, 60) || 'សម្របសម្រួល និងតាមដាន');
+
+  // Student activity points
+  const cleanStudentText = (exerciseQuestion || studentActivity).replace(/\r?\n+/g, ' ').trim();
+  const s1 = escapeSvgText(cleanStudentText.slice(0, 30) || 'សិស្សពិភាក្សា & ដោះស្រាយ');
+  const s2 = escapeSvgText(cleanStudentText.slice(30, 60) || 'អនុវត្តលំហាត់/កត់ត្រា');
+
+  return `
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 195" width="100%" height="100%">
+      <defs>
+        <filter id="cardShadow" x="-5%" y="-5%" width="110%" height="115%">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-opacity="0.06"/>
+        </filter>
+        <linearGradient id="headerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="${themeColor}"/>
+          <stop offset="100%" stop-color="#1e293b"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Background Canvas -->
+      <rect width="580" height="195" rx="12" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+
+      <!-- Header Banner -->
+      <rect x="0" y="0" width="580" height="34" rx="12" fill="url(#headerGrad)"/>
+      <rect x="0" y="24" width="580" height="10" fill="url(#headerGrad)"/>
+      <text x="14" y="22" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="12" fill="#ffffff">
+        ${badgeIcon} ${escapeSvgText(subject)} ${cleanGrade}៖ ${cleanLesson}
+      </text>
+      <text x="566" y="22" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="600" font-size="11" fill="#cbd5e1" text-anchor="end">
+        ${cleanActivity}
+      </text>
+
+      <!-- Card 1: ខ្លឹមសារមេរៀន (Lesson Content) -->
+      <g filter="url(#cardShadow)">
+        <rect x="14" y="44" width="172" height="118" rx="8" fill="#ffffff" stroke="${themeBorder}" stroke-width="1.2"/>
+        <rect x="14" y="44" width="172" height="26" rx="8" fill="${themeBg}"/>
+        <rect x="14" y="62" width="172" height="8" fill="${themeBg}"/>
+        <text x="24" y="61" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="11" fill="${themeColor}">
+          📖 ១. ខ្លឹមសារមេរៀន
+        </text>
+        <text x="24" y="85" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#334155">
+          • ${c1}
+        </text>
+        <text x="24" y="105" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#334155">
+          • ${c2}
+        </text>
+        <text x="24" y="125" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#334155">
+          • ${c3}
+        </text>
+        <rect x="22" y="137" width="156" height="18" rx="4" fill="${themeBg}"/>
+        <text x="100" y="150" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="9" fill="${themeColor}" text-anchor="middle">
+          គំនិតគន្លឹះ &amp; និយមន័យ
+        </text>
+      </g>
+
+      <!-- Flow Arrow 1 -> 2 -->
+      <path d="M192 103 L200 103" stroke="${themeColor}" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="204,103 198,99 198,107" fill="${themeColor}"/>
+
+      <!-- Card 2: គំរូតំណាង/រូបមន្តគន្លឹះ (Key Formulas / Scientific Representation) -->
+      <g filter="url(#cardShadow)">
+        <rect x="208" y="44" width="172" height="118" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
+        <rect x="208" y="44" width="172" height="26" rx="8" fill="#f1f5f9"/>
+        <rect x="208" y="62" width="172" height="8" fill="#f1f5f9"/>
+        <text x="218" y="61" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="10.5" fill="#0f172a">
+          ⚙️ ២. រូបមន្ត/គំរូតំណាង
+        </text>
+        <text x="218" y="85" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#334155">
+          • ${cleanLesson.slice(0, 28)}
+        </text>
+        <text x="218" y="105" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#334155">
+          • រូបមន្ត និងទំនាក់ទំនងគន្លឹះ
+        </text>
+        <text x="218" y="125" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#475569">
+          • គំរូតំណាងវិទ្យាសាស្ត្រ
+        </text>
+        <rect x="216" y="137" width="156" height="18" rx="4" fill="#f8fafc" stroke="#e2e8f0"/>
+        <text x="294" y="150" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="9" fill="#0284c7" text-anchor="middle">
+          គំរូតំណាងគរុកោសល្យ
+        </text>
+      </g>
+
+      <!-- Flow Arrow 2 -> 3 -->
+      <path d="M386 103 L394 103" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+      <polygon points="398,103 392,99 392,107" fill="#10b981"/>
+
+      <!-- Card 3: ឧទាហរណ៍ជាក់ស្តែង & ការអនុវត្ត (Concrete Examples & Applications) -->
+      <g filter="url(#cardShadow)">
+        <rect x="402" y="44" width="164" height="118" rx="8" fill="#ffffff" stroke="#a7f3d0" stroke-width="1.2"/>
+        <rect x="402" y="44" width="164" height="26" rx="8" fill="#ecfdf5"/>
+        <rect x="402" y="62" width="164" height="8" fill="#ecfdf5"/>
+        <text x="412" y="61" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="10.5" fill="#047857">
+          💡 ៣. ឧទាហរណ៍ &amp; អនុវត្ត
+        </text>
+        <text x="412" y="85" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#14532d">
+          • ${s1}
+        </text>
+        <text x="412" y="105" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#14532d">
+          • ${s2}
+        </text>
+        <text x="412" y="125" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#047857">
+          • ការអនុវត្តជាក់ស្តែង &amp; PISA
+        </text>
+        <rect x="410" y="137" width="148" height="18" rx="4" fill="#dcfce7"/>
+        <text x="484" y="150" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-weight="bold" font-size="9" fill="#15803d" text-anchor="middle">
+          ការអនុវត្តជាក់ស្តែង ⭐
+        </text>
+      </g>
+
+      <!-- Bottom Status Bar -->
+      <rect x="14" y="170" width="552" height="17" rx="4" fill="#f1f5f9" stroke="#e2e8f0"/>
+      <text x="290" y="182" font-family="'Kantumruy Pro', 'Battambang', sans-serif" font-size="9.5" fill="#475569" text-anchor="middle">
+        ដ្យាក្រាមគរុកោសល្យឆ្លុះបញ្ចាំងខ្លឹមសារគោលសំខាន់ — កម្មវិធីសិក្សាក្រសួងអប់រំ យុវជន និងកីឡា
+      </text>
+    </svg>
+  `;
+}
+
 /* =========================================================================
    DIAGRAM CATALOG (For Teacher Modal Selection)
    ========================================================================= */
 
 export const AVAILABLE_DIAGRAMS_CATALOG: DiagramCatalogItem[] = [
   // --- MATHEMATICS (គណិតវិទ្យា) ---
+  {
+    id: 'math-sequences',
+    title: 'គណិតវិទ្យា៖ ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ (Sequences & Series)',
+    subject: 'គណិតវិទ្យា',
+    description: 'ស្វ៊ីតនព្វន្ត uₙ=u₁+(n-1)d, ផលសងរួម d, ស្វ៊ីតធរណីមាត្រ uₙ=u₁·qⁿ⁻¹, ផលធៀបរួម q, ផលបូក Sₙ',
+    svgUrl: encodeSvg(getMathSequencesDiagram()),
+  },
+  {
+    id: 'math-numberline',
+    title: 'គណិតវិទ្យា៖ សញ្ញាណនៃចំនួនគត់រ៉ឺឡាទីវនៅលើអ័ក្សចំនួន (បន្ទាត់ចំនួនពិត)',
+    subject: 'គណិតវិទ្យា',
+    description: 'អ័ក្សចំនួន ចំណុចគល់ O(0), ចំនួនគត់អវិជ្ជមាន (-) ខាងឆ្វេង, ចំនួនគត់វិជ្ជមាន (+) ខាងស្តាំ, ចំនួនផ្ទុយ និងតម្លៃដាច់ខាត',
+    svgUrl: encodeSvg(getMathRealNumberLineDiagram()),
+  },
   {
     id: 'math-concept',
     title: 'គណិតវិទ្យា៖ ផែនទីគំនិតគណិតវិទ្យាទូទៅ (Math Concept Map)',
@@ -952,6 +1650,13 @@ export const AVAILABLE_DIAGRAMS_CATALOG: DiagramCatalogItem[] = [
     subject: 'គណិតវិទ្យា',
     description: 'ប្រភាគ a/b, ទសភាគ, ភាគរយ % និងលំដាប់ប្រមាណវិធី PEMDAS',
     svgUrl: encodeSvg(getMathFractionsArithmeticDiagram()),
+  },
+  {
+    id: 'math-linear-balance',
+    title: 'គណិតវិទ្យា៖ ជញ្ជីងថ្លឹងសមីការដឺក្រេទី១មានមួយអញ្ញាត',
+    subject: 'គណិតវិទ្យា',
+    description: 'ដ្យាក្រាមជញ្ជីងថ្លឹងសៀវភៅ x + 3 = 5 តាងសមីការដឺក្រេទី១មានមួយអញ្ញាត',
+    svgUrl: encodeSvg(getLinearEquationBalanceScaleDiagram()),
   },
   {
     id: 'math-algebra',
@@ -1143,6 +1848,34 @@ export function getStepIllustrations(
   // ==========================================
   if (isMath) {
     if (
+      combined.includes('ស្វ៊ីត') ||
+      combined.includes('នព្វន្ត') ||
+      (combined.includes('ធរណីមាត្រ') && (combined.includes('ផលធៀបរួម') || combined.includes('ស្វ៊ីត') || combined.includes('តួទី'))) ||
+      combined.includes('ផលសងរួម') ||
+      combined.includes('ផលសង្ខេប') ||
+      combined.includes('កូទី') ||
+      combined.includes('តួទី') ||
+      combined.includes('u_n') ||
+      combined.includes('u1') ||
+      combined.includes('progression') ||
+      combined.includes('sequence')
+    ) {
+      step3Svg = getMathSequencesDiagram();
+      step3Caption = 'ដ្យាក្រាមគណិតវិទ្យា៖ ស្វ៊ីតនព្វន្ត និងស្វ៊ីតធរណីមាត្រ (Sequences & Series)';
+    } else if (
+      combined.includes('អ័ក្សចំនួន') ||
+      combined.includes('បន្ទាត់ចំនួន') ||
+      combined.includes('រ៉ឺឡាទីវ') ||
+      combined.includes('រ៉ឺឡាទីប') ||
+      combined.includes('រឺឡាទីវ') ||
+      combined.includes('រឺឡាទីប') ||
+      combined.includes('ចំនួនគត់រ៉ឺឡាទី') ||
+      combined.includes('number line') ||
+      (combined.includes('អ័ក្ស') && (combined.includes('x\'ox') || combined.includes('គល់ ០')))
+    ) {
+      step3Svg = getMathRealNumberLineDiagram();
+      step3Caption = 'ដ្យាក្រាមគណិតវិទ្យា៖ សញ្ញាណនៃចំនួនគត់រ៉ឺឡាទីវនៅលើអ័ក្សចំនួន (បន្ទាត់ចំនួនពិត)';
+    } else if (
       combined.includes('តក្ក') ||
       combined.includes('សំណើ') ||
       combined.includes('តម្លៃពិត') ||
@@ -1196,6 +1929,14 @@ export function getStepIllustrations(
     ) {
       step3Svg = getMathFractionsArithmeticDiagram();
       step3Caption = 'ដ្យាក្រាមគណិតវិទ្យា៖ ប្រភាគ ចំនួនទសភាគ និងប្រមាណវិធីគ្រឹះ';
+    } else if (
+      combined.includes('ជញ្ជីង') ||
+      combined.includes('មួយអញ្ញាត') ||
+      combined.includes('x + 3') ||
+      (combined.includes('សមីការ') && (combined.includes('ដឺក្រេទី១') || combined.includes('ដឺក្រេ១')))
+    ) {
+      step3Svg = getLinearEquationBalanceScaleDiagram();
+      step3Caption = 'ដ្យាក្រាមជញ្ជីងថ្លឹងសមីការដឺក្រេទី១៖ x + 3 = 5';
     } else if (
       combined.includes('ពីជគណិត') ||
       combined.includes('សមីការលីនេអ៊ែរ') ||

@@ -1,13 +1,15 @@
-@import url('https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Moul&family=Siemreap&family=STIX+Two+Math&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Moul&family=Siemreap&family=STIX+Two+Math&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap');
 @import "katex/dist/katex.min.css";
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --font-khmer: 'Kantumruy Pro', 'Siemreap', system-ui, -apple-system, sans-serif;
-  --font-moul: 'Moul', cursive, serif;
+  --font-khmer: 'Khmer OS Siemreap', 'Siemreap', system-ui, -apple-system, sans-serif;
+  --font-moul: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
   --font-mathtype: 'Cambria Math', 'STIX Two Math', 'Times New Roman', 'Nimbus Roman', serif;
 }
 
+html,
 body {
   font-family: var(--font-khmer);
   background-color: #f8fafc;
@@ -15,57 +17,183 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* MathType styling enhancements (Cambria Math / Times New Roman / STIX Two Math standard) */
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-khmer);
+}
+
+/* Universal high-contrast inputs, selects, and dropdown options (Light & Dark) */
+input,
+textarea,
+select {
+  color: #0f172a;
+  color-scheme: light;
+}
+
+select option,
+select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+  font-family: var(--font-khmer);
+}
+
+.dark input,
+.dark textarea,
+.dark select {
+  color: #f8fafc;
+  color-scheme: dark;
+}
+
+.dark select option,
+.dark select optgroup {
+  background-color: #1e293b;
+  color: #f8fafc;
+  font-family: var(--font-khmer);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #94a3b8;
+  opacity: 1;
+}
+
+/* White A4 lesson/exam sheets MUST always have deep dark text on white paper even in dark mode */
+.lesson-sheet,
+.lesson-sheet * {
+  color-scheme: light;
+}
+.lesson-sheet input,
+.lesson-sheet textarea,
+.lesson-sheet select,
+.dark .lesson-sheet input,
+.dark .lesson-sheet textarea,
+.dark .lesson-sheet select,
+.signature-name-input,
+.dark .signature-name-input {
+  color: #020617 !important;
+  caret-color: #0284c7 !important;
+}
+.lesson-sheet select option,
+.dark .lesson-sheet select option {
+  background-color: #ffffff !important;
+  color: #020617 !important;
+}
+.lesson-sheet input::placeholder,
+.dark .lesson-sheet input::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+
+/* MathType styling enhancements (authentic Cambodian MathType typography for KaTeX & MathLive) */
+.mathtype-container {
+  line-height: 1.9;
+}
+
 .mathtype-font,
 .mathtype-formula,
 .mathtype-inline,
 .mathtype-block,
-.mathtype-equation,
-.katex,
-.katex-html {
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', 'Nimbus Roman', serif !important;
-  letter-spacing: 0.02em;
+.mathtype-equation {
+  font-family: 'Times New Roman', 'STIX Two Text', 'Cambria Math', Georgia, serif;
+  letter-spacing: 0.01em;
 }
 
 .mathtype-inline {
   display: inline-block;
-  padding: 0 1.5px;
-  vertical-align: -0.1em;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
+  padding: 0 2px;
+  vertical-align: baseline;
 }
 
 .mathtype-block {
   display: block;
   text-align: center;
-  margin: 0.5em 0;
+  margin: 0.55em 0;
   padding: 0.25em 0;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
 }
 
-.mathtype-var,
-.katex .mathnormal,
-.katex .mathit {
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
-  font-style: italic !important;
+.mathtype-var {
+  font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif;
+  font-style: italic;
   font-weight: 500;
   padding: 0 1px;
 }
 
 .mathtype-op,
 .mathtype-num,
-.mathtype-symbol,
-.katex .mord,
-.katex .mord.text,
-.katex .mbin,
-.katex .mrel,
-.katex .mopen,
-.katex .mclose,
-.katex .mpunct,
-.katex .minner {
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
+.mathtype-symbol {
+  font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif;
   font-style: normal;
   font-weight: 500;
   padding: 0 1px;
+}
+
+/* Authentic MathType look: Times New Roman / STIX Two Text for variables, numerals, and text operators (lim, sin, cos, ln),
+   while keeping KaTeX native math fonts intact for stretched symbols (≠, ∫, ∑, √, ⇌, ℝ, tall fences, accents) */
+.katex {
+  font-size: 1.12em;
+  line-height: 1.35;
+  text-rendering: optimizeLegibility;
+}
+
+.katex .mathnormal {
+  font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif !important;
+  font-style: italic !important;
+}
+
+.katex .mord:not(.mathnormal):not(.mathbb):not(.mathcal):not(.mathfrak):not(.text):not(.amsrm):not(.delimsizing):not(.sqrt-sign):not(.accent-body),
+.katex .mop:not(.op-symbol) {
+  font-family: 'Times New Roman', 'STIX Two Text', Georgia, serif;
+}
+
+.katex .frac-line {
+  border-bottom-width: 0.06em !important;
+}
+
+.katex .mfrac {
+  margin: 0 0.08em;
+}
+
+.katex .mord.text,
+.katex .text,
+.katex .textrm {
+  font-family: 'Khmer OS Siemreap', 'Siemreap', 'Times New Roman', serif;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.katex-display {
+  margin: 0.65em 0 !important;
+}
+
+/* MathLive WYSIWYG MathType input styling */
+math-field {
+  font-size: 1.12rem;
+  line-height: 1.5;
+  color: #020617;
+  background-color: #ffffff;
+  --caret-color: #0284c7;
+  --selection-background-color: #bae6fd;
+  --selection-color: #020617;
+  --contains-highlight-background-color: rgba(14, 165, 233, 0.08);
+  --placeholder-color: #0284c7;
+  --placeholder-opacity: 0.7;
+  --smart-fence-opacity: 0.55;
+  --keyboard-zindex: 9999;
+}
+
+math-field::part(virtual-keyboard-toggle) {
+  color: #64748b;
+  padding: 0 4px;
+}
+
+math-field::part(menu-toggle) {
+  display: none;
+}
+
+math-field:focus-within {
+  outline: none;
 }
 
 .mathtype-fraction {
@@ -74,45 +202,34 @@ body {
   vertical-align: -0.4em;
   text-align: center;
   padding: 0 2px;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
+  font-family: 'Cambria Math', 'STIX Two Math', 'Times New Roman', serif;
 }
 
 .mathtype-num-part {
   border-bottom: 1.2px solid currentColor;
   padding-bottom: 1px;
   font-size: 0.85em;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
 }
 
 .mathtype-den-part {
   padding-top: 1px;
   font-size: 0.85em;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
-}
-
-/* KaTeX MathType typography refinement */
-.katex {
-  font-size: 1.08em;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif !important;
-}
-
-.katex-display {
-  margin: 0.6em 0 !important;
 }
 
 .mathtype-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: 'Times New Roman', 'Cambria Math', 'STIX Two Math', serif;
+  font-family: 'Cambria Math', 'STIX Two Math', 'Times New Roman', serif;
 }
 
 .font-moul {
-  font-family: 'Moul', cursive, serif;
+  font-family: var(--font-moul) !important;
+  font-weight: 400 !important;
 }
 
 .font-khmer {
-  font-family: 'Kantumruy Pro', 'Siemreap', sans-serif;
+  font-family: var(--font-khmer);
 }
 
 /* Custom scrollbars */
@@ -149,9 +266,26 @@ body {
   .lesson-sheet {
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
     padding: 0 !important;
+    margin: 0 !important;
     max-width: 100% !important;
     width: 100% !important;
+    min-height: auto !important;
+  }
+  .a4-portrait-sheet {
+    page: a4-portrait;
+  }
+  .a4-landscape-sheet {
+    page: a4-landscape;
+  }
+  .break-after-page {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .break-after-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
   }
   table, tr, .signatures-table {
     page-break-inside: avoid !important;
@@ -159,6 +293,14 @@ body {
   }
   @page {
     size: A4 portrait;
+    margin: 1.2cm 1.2cm 1.2cm 1.2cm;
+  }
+  @page a4-portrait {
+    size: A4 portrait;
+    margin: 1.2cm 1.2cm 1.2cm 1.2cm;
+  }
+  @page a4-landscape {
+    size: A4 landscape;
     margin: 1.0cm 1.0cm 1.0cm 1.0cm;
   }
 }

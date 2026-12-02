@@ -4,32 +4,8 @@ export const SECONDARY_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = 
   // =================== អនុវិទ្យាល័យ (LOWER SECONDARY: 7, 8, 9) ===================
 
   // --- ថ្នាក់ទី៧ ---
-  'ថ្នាក់ទី៧_គណិតវិទ្យា': [
-    {
-      id: 'math-7-1',
-      chapter: 'ជំពូកទី១៖ ចំនួនគត់រ៉ឺឡាទីប',
-      lessonTitle: 'មេរៀនទី១៖ ចំនួនគត់វិជ្ជមាន និងអវិជ្ជមាន',
-      subTopic: 'ប្រមាណវិធីបូក ដក គុណ ចែក ចំនួនគត់រ៉ឺឡាទីបនៅលើអ័ក្សចំនួន',
-      keyConcepts: ['អ័ក្សចំនួន', 'ចំនួនផ្ទុយ', 'តម្លៃដាច់ខាត $|x|$'],
-      suggestedMaterials: ['បន្ទាត់អ័ក្សចំនួន', 'កាតល្បែងចំនួនបូកដក'],
-    },
-    {
-      id: 'math-7-2',
-      chapter: 'ជំពូកទី២៖ កន្សោមពីជគណិត',
-      lessonTitle: 'មេរៀនទី២៖ ការគណនាតម្លៃនៃកន្សោមពីជគណិត',
-      subTopic: 'អថេរ មេគុណ និងការជំនួសតម្លៃលេខក្នុងកន្សោម $2x + 5$',
-      keyConcepts: ['អថេរ (Variable)', 'តួដូចគ្នា', 'ការបង្រួមកន្សោម'],
-      suggestedMaterials: ['ផ្ទាំងកន្សោមពីជគណិត', 'សន្លឹកកិច្ចការ'],
-    },
-    {
-      id: 'math-7-3',
-      chapter: 'ជំពូកទី៣៖ ធរណីមាត្រ',
-      lessonTitle: 'មេរៀនទី៣៖ មុំ និងបន្ទាត់ស្រប',
-      subTopic: 'មុំឆ្លាស់ក្នុង មុំស្រប និងមុំឈមនៃបន្ទាត់ស្របពីរកាត់ដោយបន្ទាត់ខ្វែង',
-      keyConcepts: ['មុំឆ្លាស់ក្នុងស្មើគ្នា', 'ផលបូកមុំក្នុងត្រីកោណ = $180^\\circ$'],
-      suggestedMaterials: ['រ៉ាពីទ័រវាស់មុំ', 'បន្ទាត់ត្រីកោណកែង'],
-    },
-  ],
+  // ខ្លឹមសារ គណិតវិទ្យា ថ្នាក់ទី៧ (២២ មេរៀនពេញលេញតាមសៀវភៅពុម្ព MoEYS ២០២០ និងកម្មវិធីសិក្សា NGS)
+  // ត្រូវបានកំណត់នៅក្នុង curriculum-lower-sec.ts ដើម្បីជៀសវាងការស្ទួនទិន្នន័យ។
   'ថ្នាក់ទី៧_ភាសាខ្មែរ': [
     {
       id: 'kh-7-1',
@@ -134,6 +110,16 @@ export const SECONDARY_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = 
       subTopic: 'Talking about daily activities, habits, and hobbies',
       keyConcepts: ['Present simple ($S + V(s/es)$)', 'Adverbs of frequency'],
       suggestedMaterials: ['Flashcards', 'Daily routine timeline poster'],
+    },
+  ],
+  'ថ្នាក់ទី៧_ព័ត៌មានវិទ្យា': [
+    {
+      id: 'ict-7-1',
+      chapter: 'ជំពូកទី១៖ កុំព្យូទ័រ និងប្រព័ន្ធប្រតិបត្តិការ',
+      lessonTitle: 'មេរៀនទី១៖ ផ្នែករឹង និងផ្នែកទន់នៃកុំព្យូទ័រ (Hardware & Software)',
+      subTopic: 'ឧបករណ៍បញ្ចូល (Input) បញ្ចេញ (Output) និងដំណើរការ (CPU)',
+      keyConcepts: ['CPU, RAM, Hard drive', 'ប្រព័ន្ធប្រតិបត្តិការ Windows/Mac/Linux'],
+      suggestedMaterials: ['កុំព្យូទ័រពិត', 'គ្រឿងបន្លាស់កុំព្យូទ័រគំរូ'],
     },
   ],
   'ថ្នាក់ទី៧_ព័ត៌មានវិទ្យា (ICT)': [

@@ -48,21 +48,15 @@ export function SupabaseConnectModal({
 
   // Credentials State
   const [supabaseUrl, setSupabaseUrl] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return getSupabaseCredentials().url;
-    }
+    if (typeof window !== 'undefined') return getSupabaseCredentials().url;
     return '';
   });
   const [supabaseAnonKey, setSupabaseAnonKey] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      return getSupabaseCredentials().anonKey;
-    }
+    if (typeof window !== 'undefined') return getSupabaseCredentials().anonKey;
     return '';
   });
   const [isFromEnv, setIsFromEnv] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return getSupabaseCredentials().isFromEnv;
-    }
+    if (typeof window !== 'undefined') return getSupabaseCredentials().isFromEnv;
     return false;
   });
 

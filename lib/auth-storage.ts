@@ -47,20 +47,20 @@ export const DEFAULT_USERS: UserProfile[] = [
     email: 'vichea.sun@krouplan.edu.kh',
     phoneNumber: '012 345 678',
     schoolName: 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)',
-    subjects: ['គណិតវិទ្យា', 'ព័ត៌មានវិទ្យា (ICT)'],
+    subjects: ['គណិតវិទ្យា', 'ព័ត៌មានវិទ្យា'],
     grades: ['ថ្នាក់ទី១០', 'ថ្នាក់ទី១១'],
     status: 'active',
     createdAt: '2026-03-01',
   },
 ];
 
-const INITIAL_MANAGED_PLANS: ManagedLessonPlanRecord[] = [
+export const INITIAL_MANAGED_PLANS: ManagedLessonPlanRecord[] = [
   {
     id: 'plan-demo-1',
     teacherId: 'user-teacher-1',
     teacherName: 'អ្នកគ្រូ គីម សុខា',
     schoolName: 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)',
-    subject: 'រូបវិទ្យា (មេកានិច & ទែម៉ូឌីណាមិច)',
+    subject: 'រូបវិទ្យា',
     grade: 'ថ្នាក់ទី១០',
     chapter: 'ជំពូកទី៣៖ ទែម៉ូឌីណាមិច',
     lessonTitle: 'មេរៀនទី១៖ សីតុណ្ហភាព និងកម្តៅ',

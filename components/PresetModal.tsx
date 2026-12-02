@@ -37,31 +37,40 @@ export function PresetModal({
     setSelectedGrade('all');
   }
 
-  if (!isOpen) return null;
+  // Filter logic with ID deduplication
+  const filteredPresets = React.useMemo(() => {
+    if (!isOpen) return [];
+    const list = COMPREHENSIVE_PRESETS.filter((preset) => {
+      const matchesCategory =
+        activeCategory === 'all' ||
+        (activeCategory === 'math_all'
+          ? preset.subject.includes('គណិតវិទ្យា') || preset.name.includes('គណិតវិទ្យា')
+          : preset.category === activeCategory);
+      const matchesGrade =
+        selectedGrade === 'all' || preset.grade === selectedGrade;
+      const matchesSubject =
+        selectedSubjectKeyword === 'all' ||
+        preset.subject.toLowerCase().includes(selectedSubjectKeyword.toLowerCase()) ||
+        preset.name.toLowerCase().includes(selectedSubjectKeyword.toLowerCase());
+      const matchesSearch =
+        !searchQuery ||
+        preset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        preset.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        preset.grade.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        preset.school.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        preset.description.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesCategory && matchesGrade && matchesSubject && matchesSearch;
+    });
+    return Array.from(new Map(list.map((p) => [p.id, p])).values());
+  }, [isOpen, activeCategory, selectedGrade, selectedSubjectKeyword, searchQuery]);
 
-  // Filter logic
-  const filteredPresets = COMPREHENSIVE_PRESETS.filter((preset) => {
-    const matchesCategory =
-      activeCategory === 'all' || preset.category === activeCategory;
-    const matchesGrade =
-      selectedGrade === 'all' || preset.grade === selectedGrade;
-    const matchesSubject =
-      selectedSubjectKeyword === 'all' ||
-      preset.subject.toLowerCase().includes(selectedSubjectKeyword.toLowerCase()) ||
-      preset.name.toLowerCase().includes(selectedSubjectKeyword.toLowerCase());
-    const matchesSearch =
-      !searchQuery ||
-      preset.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      preset.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      preset.grade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      preset.school.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      preset.description.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesCategory && matchesGrade && matchesSubject && matchesSearch;
-  });
+  if (!isOpen) return null;
 
   // Available grade pills based on active category
   let gradePills: string[] = [];
-  if (activeCategory === 'primary') {
+  if (activeCategory === 'math_all') {
+    gradePills = ['ថ្នាក់ទី៧', 'ថ្នាក់ទី៨', 'ថ្នាក់ទី៩', 'ថ្នាក់ទី១០', 'ថ្នាក់ទី១១', 'ថ្នាក់ទី១២'];
+  } else if (activeCategory === 'primary') {
     gradePills = PRIMARY_GRADES;
   } else if (activeCategory === 'lower_secondary') {
     gradePills = LOWER_SECONDARY_GRADES;
@@ -114,6 +123,19 @@ export function PresetModal({
               }`}
             >
               ទាំងអស់ ({COMPREHENSIVE_PRESETS.length})
+            </button>
+            <button
+              onClick={() => {
+                setActiveCategory('math_all');
+                setSelectedGrade('all');
+              }}
+              className={`px-3 py-1.5 rounded-lg whitespace-nowrap transition flex items-center gap-1.5 ${
+                activeCategory === 'math_all'
+                  ? 'bg-amber-400 text-slate-950 font-bold shadow-xs'
+                  : 'bg-white border border-amber-300 text-amber-900 hover:bg-amber-50'
+              }`}
+            >
+              <span>📐 គណិតវិទ្យា (ថ្នាក់ទី៧ ដល់ ទី១២)</span>
             </button>
             <button
               onClick={() => {

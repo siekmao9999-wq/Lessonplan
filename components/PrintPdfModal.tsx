@@ -20,6 +20,7 @@ import {
   generateStandaloneWordDoc,
   downloadFile,
 } from '@/lib/export-html';
+import { downloadLessonPlanDocx } from '@/lib/export-docx';
 
 interface PrintPdfModalProps {
   isOpen: boolean;
@@ -32,6 +33,8 @@ export function PrintPdfModal({ isOpen, onClose, plan }: PrintPdfModalProps) {
   const [pdfSuccess, setPdfSuccess] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [printWarning, setPrintWarning] = useState<string | null>(null);
+  const [isGeneratingDocx, setIsGeneratingDocx] = useState(false);
+  const [docxSuccess, setDocxSuccess] = useState(false);
 
   const { generalInfo } = plan;
 
@@ -141,11 +144,23 @@ export function PrintPdfModal({ isOpen, onClose, plan }: PrintPdfModalProps) {
     downloadFile(htmlContent, filename, 'text/html');
   };
 
-  // 4. Download Word document
-  const handleDownloadWord = () => {
-    const docContent = generateStandaloneWordDoc(plan);
-    const filename = `កិច្ចតែងការ_${generalInfo.subject}_${generalInfo.grade}_${(generalInfo.subTopic || 'មេរៀន').slice(0, 20)}.doc`;
-    downloadFile(docContent, filename, 'application/msword');
+  // 4. Download structured Word (.docx) document
+  const handleDownloadWord = async () => {
+    setIsGeneratingDocx(true);
+    setPdfError(null);
+    setPrintWarning(null);
+    try {
+      await downloadLessonPlanDocx(plan);
+      setDocxSuccess(true);
+      setTimeout(() => setDocxSuccess(false), 5000);
+    } catch (err: any) {
+      console.error('Word export error, falling back to standalone word:', err);
+      const docContent = generateStandaloneWordDoc(plan);
+      const filename = `កិច្ចតែងការ_${generalInfo.subject}_${generalInfo.grade}_${(generalInfo.subTopic || 'មេរៀន').slice(0, 20)}.doc`;
+      downloadFile(docContent, filename, 'application/msword');
+    } finally {
+      setIsGeneratingDocx(false);
+    }
   };
 
   return (
@@ -182,6 +197,15 @@ export function PrintPdfModal({ isOpen, onClose, plan }: PrintPdfModalProps) {
             <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
               <strong>ជោគជ័យ!</strong> ឯកសារ PDF ត្រូវបានទាញយកចូលក្នុងកុំព្យូទ័ររបស់អ្នករួចរាល់ហើយ។
+            </span>
+          </div>
+        )}
+
+        {docxSuccess && (
+          <div className="mb-4 p-3 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 rounded-xl text-xs text-blue-900 dark:text-blue-200 flex items-center gap-2 animate-in fade-in">
+            <CheckCircle className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              <strong>ជោគជ័យ!</strong> ឯកសារ Word (.docx) ត្រូវបានបង្កើត និងទាញយកដោយជោគជ័យ។ លោកគ្រូ-អ្នកគ្រូអាចបើកកែសម្រួលក្នុង Microsoft Word បានយ៉ាងរលូន។
             </span>
           </div>
         )}
@@ -276,10 +300,16 @@ export function PrintPdfModal({ isOpen, onClose, plan }: PrintPdfModalProps) {
             <button
               type="button"
               onClick={handleDownloadWord}
-              className="p-3 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/70 text-blue-900 dark:text-blue-200 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95"
+              disabled={isGeneratingDocx}
+              title="ទាញយកជាឯកសារ Word (.docx) រចនាសម្ព័ន្ធផ្លូវការ មានរូបមន្ត និងអថេរទម្រង់ MathType"
+              className="p-3 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/70 text-blue-900 dark:text-blue-200 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-60 cursor-pointer"
             >
-              <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span>ទាញយកជា Word (.doc)</span>
+              {isGeneratingDocx ? (
+                <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+              ) : (
+                <FileText className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              )}
+              <span>{isGeneratingDocx ? 'កំពុងបង្កើត Word MathType...' : 'ទាញយកជា Word (.docx MathType)'}</span>
             </button>
 
             {/* Standalone HTML */}

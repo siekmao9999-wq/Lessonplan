@@ -43,6 +43,11 @@ interface NavbarProps {
   onSubmitPlanForReview?: () => void;
   onOpenSupabaseModal?: () => void;
   isSupabaseConnected?: boolean;
+  onOpenFolderModal?: () => void;
+  activeTab?: 'dashboard' | 'sheet' | 'form';
+  onTabChange?: (tab: 'dashboard' | 'sheet' | 'form') => void;
+  onOpenDocumentRepository?: () => void;
+  onOpenQuestionBank?: () => void;
 }
 
 export function Navbar({
@@ -64,6 +69,11 @@ export function Navbar({
   onSubmitPlanForReview,
   onOpenSupabaseModal,
   isSupabaseConnected = false,
+  onOpenFolderModal,
+  activeTab = 'dashboard',
+  onTabChange,
+  onOpenDocumentRepository,
+  onOpenQuestionBank,
 }: NavbarProps) {
   const [copied, setCopied] = React.useState(false);
 
@@ -119,6 +129,39 @@ export function Navbar({
             </div>
           </div>
 
+          {/* Main View Mode Selector (Dashboard vs Lesson Planner) */}
+          {onTabChange && (
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => onTabChange('dashboard')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activeTab === 'dashboard'
+                    ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <span>📊 ផ្ទាំងដើម</span>
+                {activeTab === 'dashboard' && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onTabChange('sheet')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                  activeTab === 'sheet' || activeTab === 'form'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">កិច្ចតែងការ</span>
+              </button>
+            </div>
+          )}
+
           {/* Quick Preset Selector */}
           <div className="hidden lg:flex items-center space-x-2">
             <button
@@ -129,6 +172,33 @@ export function Navbar({
               <FolderOpen className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
               <span>គំរូទាំងអស់ ({COMPREHENSIVE_PRESETS.length})</span>
             </button>
+
+            {onOpenDocumentRepository && (
+              <button
+                type="button"
+                onClick={onOpenDocumentRepository}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-indigo-900 dark:text-indigo-200 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-800 rounded-md transition cursor-pointer"
+                title="បណ្ណាល័យសៀវភៅពុម្ព & ឯកសារជំនួយគរុកោសល្យតាមកម្រិតថ្នាក់ (៧-១២)"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>សៀវភៅពុម្ព & ឯកសារ</span>
+              </button>
+            )}
+
+            {onOpenQuestionBank && (
+              <button
+                type="button"
+                onClick={onOpenQuestionBank}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-sky-900 dark:text-sky-200 bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-300 dark:border-sky-800 rounded-md transition cursor-pointer"
+                title="ធនាគារសំណួរ & វិញ្ញាសាតេស្ត (Bloom's Taxonomy ទាំង ៦ កម្រិត)"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                <span>ធនាគារសំណួរ & វិញ្ញាសា</span>
+                <span className="text-[10px] px-1 py-0.2 bg-sky-200 dark:bg-sky-800 text-sky-900 dark:text-sky-100 rounded-full font-sans font-bold">
+                  Bloom 6
+                </span>
+              </button>
+            )}
 
             <select
               aria-label="ជ្រើសរើសគំរូមេរៀនរហ័ស"
@@ -310,6 +380,22 @@ export function Navbar({
             >
               <HelpCircle className="w-5 h-5" />
             </button>
+
+            {/* Lesson Documents Folder Button */}
+            {onOpenFolderModal && (
+              <button
+                type="button"
+                onClick={onOpenFolderModal}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-900 dark:text-amber-200 bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 shadow-2xs transition cursor-pointer"
+                title="បើកមើលថតឯកសារមេរៀន (Lesson Documents Folder)"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <span className="hidden sm:inline">ថតឯកសារ</span>
+                <span className="bg-amber-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-sans font-bold">
+                  {currentPlan.documentFolder?.documents?.length || 0}
+                </span>
+              </button>
+            )}
 
             <button
               onClick={onPrint}

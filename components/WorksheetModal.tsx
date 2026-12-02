@@ -90,7 +90,7 @@ export function WorksheetModal({
 
   // Pre-calculate initial lessons
   const initialGrade = generalInfo.grade || 'ថ្នាក់ទី១០';
-  const initialSubject = generalInfo.subject || 'រូបវិទ្យា (មេកានិច & ទែម៉ូឌីណាមិច)';
+  const initialSubject = (generalInfo.subject || 'រូបវិទ្យា').replace(/\s*\(.*?\)/g, '').trim();
   const initialLessons = getLessonsForGradeAndSubject(initialGrade, initialSubject);
   const defaultLesson = initialLessons[0];
 
@@ -441,14 +441,14 @@ ${
   <title>សន្លឹកកិច្ចការសិស្ស - ${selectedSubject} ${selectedGrade}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Moul&family=Siemreap&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Moul&family=Siemreap&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
-    body { font-family: 'Kantumruy Pro', 'Siemreap', sans-serif; padding: 25px 35px; font-size: 13px; line-height: 1.6; max-width: 850px; margin: 0 auto; color: #0f172a; }
+    body { font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; padding: 25px 35px; font-size: 13px; line-height: 1.6; max-width: 850px; margin: 0 auto; color: #0f172a; }
     .header { text-align: center; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 15px; }
-    .kingdom { font-family: 'Moul', cursive; font-size: 13px; margin-bottom: 2px; }
+    .kingdom { font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 13px; margin-bottom: 2px; }
     .school { font-weight: bold; font-size: 14px; margin-top: 4px; }
-    .title { font-family: 'Moul', cursive; font-size: 17px; margin: 10px 0 4px 0; color: #1e3a8a; }
+    .title { font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 17px; margin: 10px 0 4px 0; color: #1e3a8a; }
     .sub-title { font-size: 12px; font-weight: 600; color: #475569; }
     .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 15px; font-size: 12px; border: 1.5px solid #cbd5e1; padding: 10px 14px; border-radius: 8px; background: #f8fafc; }
     .score-box { border: 1.5px solid #0f172a; padding: 4px 12px; font-weight: bold; display: inline-block; border-radius: 6px; }
@@ -778,11 +778,14 @@ ${
                   onChange={(e) => handleSubjectChange(e.target.value)}
                   className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2 text-xs focus:ring-1 focus:ring-indigo-500 focus:outline-none font-medium"
                 >
-                  {availableSubjects.map((sub) => (
-                    <option key={sub} value={sub}>
-                      {sub}
-                    </option>
-                  ))}
+                  {availableSubjects.map((sub) => {
+                    const cleanSub = sub.replace(/\s*\(.*?\)/g, '').trim();
+                    return (
+                      <option key={cleanSub} value={cleanSub}>
+                        {cleanSub}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

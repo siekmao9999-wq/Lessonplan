@@ -2,10 +2,15 @@ export interface TeacherInfo {
   teacherName: string;
   phoneNumber?: string;
   schoolName: string;
+  schoolLogoUrl?: string; // LOGO សាលា (អាច Upload បាន ឬប្តូរបាន)
+  academicYear?: string;
   headOfTechnicalTeam?: string;
   principalName?: string;
   date: string;
+  lunarDateKhmer?: string; // ថ្ងៃខ្មែរបុរាណ ឧ. ធ្វើនៅថ្ងៃពុធ ៩រោច ខែអស្សុជ ឆ្នាំមមី ពុទ្ធស័ករាជ ២៥៧០
 }
+
+export type DifficultyLevel = 'easy' | 'medium' | 'advanced';
 
 export interface LessonGeneralInfo {
   subject: string;
@@ -16,6 +21,7 @@ export interface LessonGeneralInfo {
   duration: string;
   methodology: string;
   strategy: string;
+  difficultyLevel?: DifficultyLevel;
 }
 
 export interface LessonObjectives {
@@ -75,16 +81,58 @@ export interface LessonAssessment {
   summative: string;
 }
 
+export type LessonDocumentCategory =
+  | 'textbook'
+  | 'worksheet'
+  | 'slide'
+  | 'media'
+  | 'curriculum'
+  | 'reference'
+  | 'other';
+
+export interface LessonDocumentItem {
+  id: string;
+  title: string; // ឈ្មោះឯកសារ
+  category: LessonDocumentCategory;
+  categoryLabel?: string;
+  fileType: 'pdf' | 'doc' | 'sheet' | 'slide' | 'image' | 'link' | 'note';
+  fileUrl?: string; // តំណភ្ជាប់ ឬ Data URL
+  fileName?: string;
+  fileSize?: string;
+  description?: string;
+  createdAt?: string;
+  uploadedAt?: string;
+}
+
+export interface LessonDocumentFolder {
+  id?: string;
+  folderName: string; // ឈ្មោះ folder (ឧ. "ថតឯកសារមេរៀន៖ រង្វាស់មុំក្នុងរង្វង់")
+  description?: string;
+  documents: LessonDocumentItem[];
+}
+
 export interface LessonPlanData {
   id?: string;
   teacherInfo: TeacherInfo;
   generalInfo: LessonGeneralInfo;
   objectives: LessonObjectives;
   materials: TeachingMaterials;
+  documentFolder?: LessonDocumentFolder; // ថតឯកសារមេរៀន និងធនធានភ្ជាប់
   steps: LessonSteps;
   assessment: LessonAssessment;
   selfReflection?: string;
   updatedAt?: string;
+}
+
+export interface PresetItem {
+  id: string;
+  name: string;
+  category: 'skun_ngs' | 'primary' | 'lower_secondary' | 'upper_secondary';
+  school: string;
+  subject: string;
+  grade: string;
+  description: string;
+  data: LessonPlanData;
 }
 
 export interface GenerateLessonRequest {

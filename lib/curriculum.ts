@@ -52,175 +52,184 @@ export const ALL_GRADES = [
   ...UPPER_SECONDARY_GRADES,
 ];
 
-// Grade specific subjects based on official MoEYS curriculum
+// Grade specific subjects based on official MoEYS curriculum (Clean Specializations without parentheses)
 export const SUBJECTS_BY_GRADE: Record<string, string[]> = {
   // --- Primary ---
   'ថ្នាក់ទី១': [
-    'ភាសាខ្មែរ (អំណាន & សរសេរ)',
-    'គណិតវិទ្យា (ចំនួន & ប្រមាណវិធីបូកដក)',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
     'វិទ្យាសាស្ត្រ និងសិក្សាសង្គម',
     'អប់រំសុខភាព និងកាយវិការ',
     'សិល្បៈ',
   ],
   'ថ្នាក់ទី២': [
-    'ភាសាខ្មែរ (អំណាន & សរសេរតាមអាន)',
-    'គណិតវិទ្យា (ប្រមាណវិធីបូកដកមានត្រី)',
-    'វិទ្យាសាស្ត្រ និងសិក្សាសង្គម (រុក្ខជាតិ & សត្វ)',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
+    'វិទ្យាសាស្ត្រ និងសិក្សាសង្គម',
     'អប់រំសុខភាព និងកាយវិការ',
     'សិល្បៈ',
   ],
   'ថ្នាក់ទី៣': [
-    'ភាសាខ្មែរ (អំណានយល់ន័យ & តែងប្រយោគ)',
-    'គណិតវិទ្យា (វិធីគុណ & វិធីចែក)',
-    'វិទ្យាសាស្ត្រ (ពន្លឺ កម្តៅ និងខ្យល់)',
-    'សិក្សាសង្គម (ប្រវត្តិភូមិឋាន & សីលធម៌)',
-    'ភាសាអង់គ្លេសបឋម',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
+    'វិទ្យាសាស្ត្រ',
+    'សិក្សាសង្គម',
+    'ភាសាអង់គ្លេស',
     'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី៤': [
-    'ភាសាខ្មែរ (តែងសេចក្តីពណ៌នា & វេយ្យាករណ៍)',
-    'គណិតវិទ្យា (ប្រមាណវិធីចម្រុះ & ធរណីមាត្រ)',
-    'វិទ្យាសាស្ត្រ (វដ្តទឹក & ដង្ហើមភាវរស់)',
-    'សិក្សាសង្គម (ភូមិសាស្ត្រ & បរិស្ថាន)',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
+    'វិទ្យាសាស្ត្រ',
+    'សិក្សាសង្គម',
     'ភាសាអង់គ្លេស',
     'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី៥': [
-    'ភាសាខ្មែរ (តែងសេចក្តីពន្យល់ & សុភាសិត)',
-    'គណិតវិទ្យា (ប្រភាគ & ចំនួនទសភាគ)',
-    'វិទ្យាសាស្ត្រ (អគ្គិសនី & មេដែក)',
-    'សិក្សាសង្គម (ប្រវត្តិសាស្ត្រខ្មែរ & សីលធម៌)',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
+    'វិទ្យាសាស្ត្រ',
+    'សិក្សាសង្គម',
     'ភាសាអង់គ្លេស',
     'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី៦': [
-    'ភាសាខ្មែរ (អក្សរសិល្ប៍បឋម & តែងសេចក្តី)',
-    'គណិតវិទ្យា (ភាគរយ ការប្រាក់ & ក្រឡាផ្ទៃ)',
-    'វិទ្យាសាស្ត្រ (ប្រព័ន្ធអេកូឡូស៊ី & ថាមពល)',
-    'សិក្សាសង្គម (ភូមិសាស្ត្រកម្ពុជា & អាស៊ាន)',
+    'ភាសាខ្មែរ',
+    'គណិតវិទ្យា',
+    'វិទ្យាសាស្ត្រ',
+    'សិក្សាសង្គម',
     'ភាសាអង់គ្លេស',
     'អប់រំកាយ និងកីឡា',
   ],
 
   // --- Lower Secondary ---
   'ថ្នាក់ទី៧': [
-    'គណិតវិទ្យា (ពីជគណិត & ធរណីមាត្រ)',
-    'ភាសាខ្មែរ (អក្សរសាស្ត្រ & វេយ្យាករណ៍)',
+    'គណិតវិទ្យា',
+    'ភាសាខ្មែរ',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'ផែនដី និងបរិស្ថានវិទ្យា',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
     'សីលធម៌-ពលរដ្ឋវិទ្យា',
-    'ភូមិវិទ្យា (ទ្វីបអាស៊ី & បរិស្ថាន)',
     'ភាសាអង់គ្លេស',
-    'គីមីវិទ្យា (រូបធាតុ & បម្រែបម្រួលរូប)',
+    'ព័ត៌មានវិទ្យា',
+    'គេហវិទ្យា',
     'អប់រំកាយ និងកីឡា',
-    'គេហវិទ្យា (អាហារូបត្ថម្ភ & បំណិនជីវិត)',
-    'ផែនដី និងបរិស្ថានវិទ្យា (ស្រទាប់បរិយាកាស)',
-    'រូបវិទ្យា (កម្លាំង & ចលនា)',
-    'ជីវវិទ្យា (កោសិកា & ភាវរស់)',
-    'ប្រវត្តិវិទ្យា (អារ្យធម៌អង្គរ)',
-    'ព័ត៌មានវិទ្យា (ICT)',
   ],
   'ថ្នាក់ទី៨': [
-    'គណិតវិទ្យា (ធរណីមាត្រ ត្រីកោណមាត្រ)',
-    'ភាសាខ្មែរ (តែងសេចក្តី & អក្សរសិល្ប៍)',
+    'គណិតវិទ្យា',
+    'ភាសាខ្មែរ',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'ផែនដី និងបរិស្ថានវិទ្យា',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
     'សីលធម៌-ពលរដ្ឋវិទ្យា',
-    'ភូមិវិទ្យា (អាកាសធាតុ & ធនធានធម្មជាតិ)',
     'ភាសាអង់គ្លេស',
-    'គីមីវិទ្យា (អាតូម ធាតុគីមី & សមាសធាតុ)',
-    'អប់រំកាយ និងកីឡា (បាល់ទះ & អត្តពលកម្ម)',
-    'គេហវិទ្យា (ការកាត់ដេរ & ការរៀបចំគេហដ្ឋាន)',
-    'ផែនដី និងបរិស្ថានវិទ្យា (ស្រទាប់ផែនដី & ភ្នំភ្លើង)',
-    'រូបវិទ្យា (កម្តៅ & អុបទិច)',
-    'ជីវវិទ្យា (ប្រព័ន្ធសរីរាង្គមនុស្ស)',
-    'ប្រវត្តិវិទ្យា (អាណាចក្រខ្មែរ & ប្រវត្តិសាស្ត្រតំបន់)',
-    'ព័ត៌មានវិទ្យា (ICT)',
+    'ព័ត៌មានវិទ្យា',
+    'គេហវិទ្យា',
+    'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី៩': [
-    'គណិតវិទ្យា (ប្រព័ន្ធសមីការ អនុគមន៍ ធរណីមាត្រ)',
-    'ភាសាខ្មែរ (អក្សរសាស្ត្រ & តែងសេចក្តីប្រឡងឌីប្លូម)',
-    'សីលធម៌-ពលរដ្ឋវិទ្យា (សិទ្ធិមនុស្ស & ច្បាប់)',
-    'ភូមិវិទ្យា (សេដ្ឋកិច្ចកម្ពុជា & សកលលោក)',
+    'គណិតវិទ្យា',
+    'ភាសាខ្មែរ',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'ផែនដី និងបរិស្ថានវិទ្យា',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
+    'សីលធម៌-ពលរដ្ឋវិទ្យា',
     'ភាសាអង់គ្លេស',
-    'គីមីវិទ្យា (អាស៊ីត បាស អំបិល & លោហៈ)',
-    'អប់រំកាយ និងកីឡា (បាល់ទាត់ បាល់បោះ & កីឡា)',
-    'គេហវិទ្យា (សេដ្ឋកិច្ចគ្រួសារ & មុខរបរ)',
-    'ផែនដី និងបរិស្ថានវិទ្យា (ធនធានរ៉ែ & បរិស្ថាន)',
-    'រូបវិទ្យា (ចរន្តអគ្គិសនី & ម៉ាញេទិច)',
-    'ជីវវិទ្យា (ពន្ធុវិទ្យា & អេកូឡូស៊ី)',
-    'ប្រវត្តិវិទ្យា (កម្ពុជាសម័យទំនើប & ពិភពលោក)',
-    'ព័ត៌មានវិទ្យា (ICT)',
+    'ព័ត៌មានវិទ្យា',
+    'គេហវិទ្យា',
+    'អប់រំកាយ និងកីឡា',
   ],
 
   // --- Upper Secondary ---
   'ថ្នាក់ទី១០': [
-    'រូបវិទ្យា (មេកានិច & ទែម៉ូឌីណាមិច)',
-    'គីមីវិទ្យា (រចនាសម្ព័ន្ធអាតូម តារាងខួប & សម្ព័ន្ធ)',
-    'ជីវវិទ្យា (ជីវគីមី កោសិកា & ការបំប្លែងថាមពល)',
-    'គណិតវិទ្យា (សមីការ វិសមីការ ត្រីកោណមាត្រ & វ៉ិចទ័រ)',
-    'ភាសាខ្មែរ និងអក្សរសាស្ត្រ (រឿងកុលាបប៉ៃលិន)',
-    'ផែនដី និងបរិស្ថានវិទ្យា (ប្លាកតិចតូនិច & បរិយាកាស)',
-    'ប្រវត្តិវិទ្យា (ប្រវត្តិសាស្ត្រកម្ពុជា និងពិភពលោក)',
-    'ភូមិវិទ្យា (ភូមិវិទ្យារូបវន្ត & ប្រជាសាស្ត្រ)',
-    'សីលធម៌-ពលរដ្ឋវិទ្យា (រដ្ឋធម្មនុញ្ញ & នីតិរដ្ឋ)',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'គណិតវិទ្យា',
+    'ភាសាខ្មែរ',
+    'ផែនដី និងបរិស្ថានវិទ្យា',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
+    'សីលធម៌-ពលរដ្ឋវិទ្យា',
     'ភាសាអង់គ្លេស',
-    'ព័ត៌មានវិទ្យា និងកូដឌីង (ICT / STEM Python)',
+    'ព័ត៌មានវិទ្យា',
     'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី១១': [
-    'រូបវិទ្យា (ចលនា ថាមពល & អគ្គិសនី)',
-    'គីមីវិទ្យា (ស៊ីនេទិច ល្បឿនប្រតិកម្ម & សូលុយស្យុង)',
-    'ជីវវិទ្យា (សរីរវិទ្យារុក្ខជាតិ & សត្វ)',
-    'គណិតវិទ្យា (លីមីត ដេរីវេ & ធរណីមាត្រក្នុងលំហ)',
-    'ភាសាខ្មែរ និងអក្សរសាស្ត្រ (រឿងទុំទាវ & កាព្យទសជាតក)',
+    'គណិតវិទ្យា (វិទ្យាសាស្ត្រ)',
+    'គណិតវិទ្យា (សង្គម)',
+    'គណិតវិទ្យា',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'ភាសាខ្មែរ',
     'ផែនដី និងបរិស្ថានវិទ្យា',
-    'ប្រវត្តិវិទ្យា (សង្គ្រាមលោក & ចលនារំដោះជាតិ)',
-    'ភូមិវិទ្យា (សេដ្ឋកិច្ចកម្ពុជា & អាស៊ីអាគ្នេយ៍)',
-    'សីលធម៌-ពលរដ្ឋវិទ្យា (អភិបាលកិច្ចល្អ & យុត្តិធម៌សង្គម)',
-    'សេដ្ឋកិច្ចវិទ្យា (តម្រូវការ ការផ្គត់ផ្គង់ & ទីផ្សារ)',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
+    'សីលធម៌-ពលរដ្ឋវិទ្យា',
+    'សេដ្ឋកិច្ចវិទ្យា',
     'ភាសាអង់គ្លេស',
-    'ព័ត៌មានវិទ្យា (ICT / Database / STEM)',
+    'ព័ត៌មានវិទ្យា',
+    'អប់រំកាយ និងកីឡា',
   ],
   'ថ្នាក់ទី១២': [
-    'រូបវិទ្យា (ទែម៉ូឌីណាមិច រលក អគ្គិសនី & នុយក្លេអ៊ែរ)',
-    'គីមីវិទ្យា (លំនឹងគីមី គីមីសរីរាង្គ & អេឡិចត្រូគីមី)',
-    'ជីវវិទ្យា (ក្រមពន្ធុ DNA ការសំយោគប្រូតេអ៊ីន & វិវត្តន៍)',
-    'គណិតវិទ្យា (ដេរីវេ អាំងតេក្រាល កុំផ្លិច & ប្រូបាប)',
-    'ភាសាខ្មែរ និងអក្សរសាស្ត្រ (រឿងរាមកេរ្តិ៍ & តែងសេចក្តីបាក់ឌុប)',
-    'ផែនដី និងបរិស្ថានវិទ្យា (បម្រែបម្រួលអាកាសធាតុ)',
-    'ប្រវត្តិវិទ្យា (សង្គ្រាមត្រជាក់ & កម្ពុជាសម័យបច្ចុប្បន្ន)',
-    'ភូមិវិទ្យា (សកលភាវូបនីយកម្ម & បញ្ហាបរិស្ថាន)',
-    'សីលធម៌-ពលរដ្ឋវិទ្យា (សន្តិភាពសកល & ច្បាប់អន្តរជាតិ)',
-    'សេដ្ឋកិច្ចវិទ្យា (ម៉ាក្រូសេដ្ឋកិច្ច GDP & ពាណិជ្ជកម្ម)',
-    'ភាសាអង់គ្លេស (BacII Advanced Preparation)',
-    'ព័ត៌មានវិទ្យា និងកូដឌីង (ICT / STEM Coding)',
+    'គណិតវិទ្យា (វិទ្យាសាស្ត្រ)',
+    'គណិតវិទ្យា (សង្គម)',
+    'គណិតវិទ្យា',
+    'រូបវិទ្យា',
+    'គីមីវិទ្យា',
+    'ជីវវិទ្យា',
+    'ភាសាខ្មែរ',
+    'ផែនដី និងបរិស្ថានវិទ្យា',
+    'ប្រវត្តិវិទ្យា',
+    'ភូមិវិទ្យា',
+    'សីលធម៌-ពលរដ្ឋវិទ្យា',
+    'សេដ្ឋកិច្ចវិទ្យា',
+    'ភាសាអង់គ្លេស',
+    'ព័ត៌មានវិទ្យា',
+    'អប់រំកាយ និងកីឡា',
   ],
 };
 
 export function getSubjectsForGrade(grade: string): string[] {
+  let list: string[];
   if (SUBJECTS_BY_GRADE[grade]) {
-    return SUBJECTS_BY_GRADE[grade];
+    list = SUBJECTS_BY_GRADE[grade];
+  } else if (PRIMARY_GRADES.includes(grade)) {
+    list = SUBJECTS_BY_GRADE['ថ្នាក់ទី៤'];
+  } else if (LOWER_SECONDARY_GRADES.includes(grade)) {
+    list = SUBJECTS_BY_GRADE['ថ្នាក់ទី៨'];
+  } else {
+    list = SUBJECTS_BY_GRADE['ថ្នាក់ទី១១'];
   }
-  if (PRIMARY_GRADES.includes(grade)) {
-    return SUBJECTS_BY_GRADE['ថ្នាក់ទី៤'];
-  }
-  if (LOWER_SECONDARY_GRADES.includes(grade)) {
-    return SUBJECTS_BY_GRADE['ថ្នាក់ទី៨'];
-  }
-  return SUBJECTS_BY_GRADE['ថ្នាក់ទី១១'];
+  // Sanitize to clean subject names, but keep track specializations (វិទ្យាសាស្ត្រ & សង្គម)
+  return list.map((s) => {
+    if (s.includes('វិទ្យាសាស្ត្រ') || s.includes('សង្គម')) {
+      return s.trim();
+    }
+    return s.replace(/\s*\(.*?\)/g, '').trim();
+  });
 }
 
-export interface CurriculumLesson {
-  id: string;
-  chapter: string;
-  lessonTitle: string;
-  subTopic: string;
-  keyConcepts?: string[];
-  suggestedMaterials?: string[];
-}
+import { CurriculumLesson, LessonReferenceFile } from './curriculum-types';
+export type { CurriculumLesson, LessonReferenceFile };
 
 import { ALL_CURRICULUM_LESSONS } from './curriculum-lessons';
 import { SECONDARY_CURRICULUM_LESSONS } from './curriculum-secondary';
 import { PRIMARY_CURRICULUM_LESSONS } from './curriculum-primary';
 import { LOWER_SEC_CURRICULUM_LESSONS } from './curriculum-lower-sec';
 import { UPPER_SEC_CURRICULUM_LESSONS } from './curriculum-upper-sec';
+import { COMPREHENSIVE_SUBJECTS_CURRICULUM } from './curriculum-all-subjects';
+import { MATH_ALL_GRADES_CURRICULUM } from './curriculum-math-all-grades';
 
 function mergeCurriculumDatasets(
   ...sources: Record<string, CurriculumLesson[]>[]
@@ -231,11 +240,28 @@ function mergeCurriculumDatasets(
       if (!result[key]) {
         result[key] = [...lessons];
       } else {
-        const existingTitles = new Set(result[key].map((l) => l.lessonTitle.trim().toLowerCase()));
+        const existingMap = new Map<string, CurriculumLesson>(
+          result[key].map((l) => [l.lessonTitle.trim().toLowerCase(), l])
+        );
         for (const les of lessons) {
-          if (!existingTitles.has(les.lessonTitle.trim().toLowerCase())) {
+          const titleKey = les.lessonTitle.trim().toLowerCase();
+          if (!existingMap.has(titleKey)) {
             result[key].push(les);
-            existingTitles.add(les.lessonTitle.trim().toLowerCase());
+            existingMap.set(titleKey, les);
+          } else {
+            const existing = existingMap.get(titleKey)!;
+            if (!existing.subTopicsList && les.subTopicsList) {
+              existing.subTopicsList = les.subTopicsList;
+            }
+            if (!existing.referenceFile && les.referenceFile) {
+              existing.referenceFile = les.referenceFile;
+            }
+            if (!existing.objectives && les.objectives) {
+              existing.objectives = les.objectives;
+            }
+            if ((!existing.keyConcepts || existing.keyConcepts.length === 0) && les.keyConcepts) {
+              existing.keyConcepts = les.keyConcepts;
+            }
           }
         }
       }
@@ -611,32 +637,7 @@ const BASE_MANUAL_LESSONS: Record<string, CurriculumLesson[]> = {
   ],
 
   // =================== គណិតវិទ្យា (MATHEMATICS) ===================
-  'ថ្នាក់ទី១០_គណិតវិទ្យា': [
-    {
-      id: 'math-10-1',
-      chapter: 'ជំពូកទី១៖ សមីការ និងវិសមីការ',
-      lessonTitle: 'មេរៀនទី១៖ សមីការដឺក្រេទីពីរមានមួយអញ្ញាត',
-      subTopic: 'ការដោះស្រាយតាមឌីស្គ្រីមីណង់ Δ = b² - 4ac និងការវិភាគឬស',
-      keyConcepts: ['រូបមន្តរកឬស', 'ផលបូកនិងផលគុណឬស (Viète)', 'សញ្ញានៃត្រីធាដឺក្រេទីពីរ'],
-      suggestedMaterials: ['ផ្ទាំងរូបមន្ត MathType', 'សន្លឹកលំហាត់អនុវត្ត'],
-    },
-    {
-      id: 'math-10-2',
-      chapter: 'ជំពូកទី២៖ ត្រីកោណមាត្រ',
-      lessonTitle: 'មេរៀនទី១៖ អនុបាតត្រីកោណមាត្រ និងរង្វង់ត្រីកោណមាត្រ',
-      subTopic: 'តម្លៃ sin, cos, tan នៃមុំពិសេស (30°, 45°, 60°, 90°)',
-      keyConcepts: ['រង្វង់ត្រីកោណមាត្រកាំ 1', 'រូបមន្ត sin²x + cos²x = 1', 'សញ្ញាក្នុងកាដ្រង់'],
-      suggestedMaterials: ['រង្វង់ត្រីកោណមាត្រធំ', 'ត្រីវិស័យ', 'បន្ទាត់កែង'],
-    },
-    {
-      id: 'math-10-3',
-      chapter: 'ជំពូកទី៣៖ វ៉ិចទ័រក្នុងប្លង់',
-      lessonTitle: 'មេរៀនទី១៖ ប្រមាណវិធីលើវ៉ិចទ័រ',
-      subTopic: 'ផលបូកវ៉ិចទ័រ (វិធានត្រីកោណ និងប្រលេឡូក្រាម) និងផលគុណស្កាលែ',
-      keyConcepts: ['ទិសដៅ និងប្រវែងវ៉ិចទ័រ', 'ផលគុណស្កាលែ u·v = |u||v|cosθ', 'ភាពកែងគ្នានៃវ៉ិចទ័រ'],
-      suggestedMaterials: ['ក្រដាសក្រឡាចត្រង្គ', 'បន្ទាត់វែង'],
-    },
-  ],
+  'ថ្នាក់ទី១០_គណិតវិទ្យា': UPPER_SEC_CURRICULUM_LESSONS['ថ្នាក់ទី១០_គណិតវិទ្យា'],
 
   'ថ្នាក់ទី១១_គណិតវិទ្យា': [
     {
@@ -892,6 +893,8 @@ const BASE_MANUAL_LESSONS: Record<string, CurriculumLesson[]> = {
 };
 
 export const OFFICIAL_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = mergeCurriculumDatasets(
+  MATH_ALL_GRADES_CURRICULUM,
+  COMPREHENSIVE_SUBJECTS_CURRICULUM,
   PRIMARY_CURRICULUM_LESSONS,
   LOWER_SEC_CURRICULUM_LESSONS,
   UPPER_SEC_CURRICULUM_LESSONS,
@@ -903,7 +906,7 @@ export const OFFICIAL_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = m
 // Helper function to find lessons for any grade and subject combination
 export function getLessonsForGradeAndSubject(grade: string, subject: string): CurriculumLesson[] {
   // Normalize subject by stripping parentheses and extra tags
-  const rawSubject = subject || '';
+  const rawSubject = (subject || '').trim();
   const cleanSubject = rawSubject.split('(')[0].trim();
 
   // Keyword extraction for reliable curriculum matching
@@ -911,28 +914,33 @@ export function getLessonsForGradeAndSubject(grade: string, subject: string): Cu
   if (rawSubject.includes('គណិត')) canonicalSubject = 'គណិតវិទ្យា';
   else if (rawSubject.includes('រូបវិទ្យា')) canonicalSubject = 'រូបវិទ្យា';
   else if (rawSubject.includes('គីមី')) canonicalSubject = 'គីមីវិទ្យា';
-  else if (rawSubject.includes('ជីវវិទ្យា')) canonicalSubject = 'ជីវវិទ្យា';
-  else if (rawSubject.includes('ភាសាខ្មែរ') || rawSubject.includes('អក្សរសាស្ត្រ')) canonicalSubject = 'ភាសាខ្មែរ';
+  else if (rawSubject.includes('ជីវវិទ្យា') || rawSubject.includes('ជីវៈ')) canonicalSubject = 'ជីវវិទ្យា';
+  else if (rawSubject.includes('ភាសាខ្មែរ') || rawSubject.includes('អក្សរសាស្ត្រ') || rawSubject.includes('ខ្មែរ')) canonicalSubject = 'ភាសាខ្មែរ';
   else if (rawSubject.includes('ប្រវត្តិ')) canonicalSubject = 'ប្រវត្តិវិទ្យា';
-  else if (rawSubject.includes('ភូមិវិទ្យា')) canonicalSubject = 'ភូមិវិទ្យា';
+  else if (rawSubject.includes('ភូមិវិទ្យា') || rawSubject.includes('ភូមិ')) canonicalSubject = 'ភូមិវិទ្យា';
   else if (rawSubject.includes('សីលធម៌') || rawSubject.includes('ពលរដ្ឋ')) canonicalSubject = 'សីលធម៌-ពលរដ្ឋវិទ្យា';
   else if (rawSubject.includes('ផែនដី')) canonicalSubject = 'ផែនដី និងបរិស្ថានវិទ្យា';
-  else if (rawSubject.includes('អង់គ្លេស')) canonicalSubject = 'ភាសាអង់គ្លេស';
-  else if (rawSubject.includes('ព័ត៌មានវិទ្យា') || rawSubject.includes('ICT') || rawSubject.includes('Coding')) canonicalSubject = 'ព័ត៌មានវិទ្យា';
+  else if (rawSubject.includes('អង់គ្លេស') || rawSubject.includes('English')) canonicalSubject = 'ភាសាអង់គ្លេស';
+  else if (rawSubject.includes('ព័ត៌មានវិទ្យា') || rawSubject.includes('ICT') || rawSubject.includes('Coding') || rawSubject.includes('កុំព្យូទ័រ')) canonicalSubject = 'ព័ត៌មានវិទ្យា';
   else if (rawSubject.includes('សេដ្ឋកិច្ច')) canonicalSubject = 'សេដ្ឋកិច្ចវិទ្យា';
-  else if (rawSubject.includes('គេហវិទ្យា')) canonicalSubject = 'គេហវិទ្យា';
+  else if (rawSubject.includes('គេហវិទ្យា') || rawSubject.includes('គេហ')) canonicalSubject = 'គេហវិទ្យា';
   else if (rawSubject.includes('វិទ្យាសាស្ត្រ និងសិក្សាសង្គម')) canonicalSubject = 'វិទ្យាសាស្ត្រ និងសិក្សាសង្គម';
   else if (rawSubject.includes('វិទ្យាសាស្ត្រ')) canonicalSubject = 'វិទ្យាសាស្ត្រ';
   else if (rawSubject.includes('សិក្សាសង្គម')) canonicalSubject = 'សិក្សាសង្គម';
   else if (rawSubject.includes('អប់រំកាយ') || rawSubject.includes('កីឡា') || rawSubject.includes('កាយវិការ')) canonicalSubject = 'អប់រំកាយ និងកីឡា';
   else if (rawSubject.includes('សិល្បៈ')) canonicalSubject = 'សិល្បៈ';
 
-  // 1. Direct key match: e.g. "ថ្នាក់ទី២_គណិតវិទ្យា" or "ថ្នាក់ទី១០_រូបវិទ្យា"
+  // 1. Direct key match: prioritize stream-specific matches first (check សង្គម before វិទ្យាសាស្ត្រ because វិទ្យាសាស្ត្រសង្គម contains both)
+  const isMathSubject = canonicalSubject === 'គណិតវិទ្យា';
   const candidateKeys = [
+    `${grade}_${rawSubject}`,
+    isMathSubject && rawSubject.includes('សង្គម') ? `${grade}_គណិតវិទ្យា (សង្គម)` : '',
+    isMathSubject && !rawSubject.includes('សង្គម') && rawSubject.includes('វិទ្យាសាស្ត្រ')
+      ? `${grade}_គណិតវិទ្យា (វិទ្យាសាស្ត្រ)`
+      : '',
     `${grade}_${canonicalSubject}`,
     `${grade}_${cleanSubject}`,
-    `${grade}_${rawSubject}`,
-  ];
+  ].filter(Boolean);
 
   for (const k of candidateKeys) {
     if (OFFICIAL_CURRICULUM_LESSONS[k] && OFFICIAL_CURRICULUM_LESSONS[k].length > 0) {
@@ -948,15 +956,47 @@ export function getLessonsForGradeAndSubject(grade: string, subject: string): Cu
     }
   }
 
-  // 3. Cross-grade fallback for same subject if specific grade not keyed
+  // Determine current educational cycle (Primary, Lower Sec, Upper Sec)
+  const isPrimary = PRIMARY_GRADES.includes(grade);
+  const isLowerSec = LOWER_SECONDARY_GRADES.includes(grade);
+  const isUpperSec = UPPER_SECONDARY_GRADES.includes(grade);
+
+  // 3. Cycle-level fallback: Match within the same education level and pick the richest lesson set
+  let bestCycleMatch: CurriculumLesson[] | null = null;
+  for (const key of Object.keys(OFFICIAL_CURRICULUM_LESSONS)) {
+    const [g, s] = key.split('_');
+    const keyInSameCycle =
+      (isPrimary && PRIMARY_GRADES.includes(g)) ||
+      (isLowerSec && LOWER_SECONDARY_GRADES.includes(g)) ||
+      (isUpperSec && UPPER_SECONDARY_GRADES.includes(g));
+
+    if (keyInSameCycle && (canonicalSubject === s || canonicalSubject.includes(s) || s.includes(canonicalSubject))) {
+      const lessons = OFFICIAL_CURRICULUM_LESSONS[key];
+      if (!bestCycleMatch || lessons.length > bestCycleMatch.length) {
+        bestCycleMatch = lessons;
+      }
+    }
+  }
+  if (bestCycleMatch && bestCycleMatch.length > 0) {
+    return bestCycleMatch;
+  }
+
+  // 4. Cross-grade fallback across all grades for same subject, picking richest set
+  let bestGlobalMatch: CurriculumLesson[] | null = null;
   for (const key of Object.keys(OFFICIAL_CURRICULUM_LESSONS)) {
     const [, s] = key.split('_');
     if (canonicalSubject === s || (canonicalSubject.length > 2 && (canonicalSubject.includes(s) || s.includes(canonicalSubject)))) {
-      return OFFICIAL_CURRICULUM_LESSONS[key];
+      const lessons = OFFICIAL_CURRICULUM_LESSONS[key];
+      if (!bestGlobalMatch || lessons.length > bestGlobalMatch.length) {
+        bestGlobalMatch = lessons;
+      }
     }
   }
+  if (bestGlobalMatch && bestGlobalMatch.length > 0) {
+    return bestGlobalMatch;
+  }
 
-  // 4. Generic MoEYS pedagogical lesson structure fallback
+  // 5. Generic MoEYS pedagogical lesson structure fallback
   return [
     {
       id: 'gen-1',
@@ -976,3 +1016,77 @@ export function getLessonsForGradeAndSubject(grade: string, subject: string): Cu
     },
   ];
 }
+
+/**
+ * Returns a comprehensive list of detailed sub-topics/sections for any lesson,
+ * across all subjects, grades, and lessons.
+ */
+export function getDetailedSubTopicsForLesson(
+  lesson?: CurriculumLesson | null,
+  fallbackLessonTitle?: string,
+  grade?: string,
+  subject?: string
+): string[] {
+  const items: string[] = [];
+
+  const addUnique = (str: string) => {
+    const trimmed = (str || '').trim();
+    if (!trimmed) return;
+    if (!items.includes(trimmed)) {
+      items.push(trimmed);
+    }
+  };
+
+  // 1. If explicit subTopicsList exists in the lesson, add them all first
+  if (lesson?.subTopicsList && Array.isArray(lesson.subTopicsList) && lesson.subTopicsList.length > 0) {
+    lesson.subTopicsList.forEach((st) => addUnique(st));
+    if (items.length >= 2) {
+      return items;
+    }
+  }
+
+  // 2. Add the primary subTopic summary and parse granular parts
+  if (lesson?.subTopic && lesson.subTopic.trim()) {
+    const rawSub = lesson.subTopic.trim();
+
+    // Split compound subtopics by commas, semicolons, colon, or "និង"
+    const segments = rawSub
+      .split(/[,;៖]|\s+(?:និង|ព្រមទាំង)\s+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 3 && !s.startsWith('(') && !s.endsWith(')'));
+
+    if (segments.length > 1) {
+      segments.forEach((seg, i) => {
+        if (!items.some((it) => it.includes(seg))) {
+          addUnique(`ចំណុចទី ${i + 1} ៖ ${seg}`);
+        }
+      });
+    }
+
+    addUnique(rawSub);
+  }
+
+  // 3. Add key concepts as targeted learning topics
+  if (lesson?.keyConcepts && Array.isArray(lesson.keyConcepts)) {
+    lesson.keyConcepts.forEach((kc) => {
+      const cleanKc = kc.trim();
+      if (cleanKc && !items.some((it) => it.toLowerCase().includes(cleanKc.toLowerCase()))) {
+        addUnique(`ខ្លឹមសារគន្លឹះ ៖ ${cleanKc}`);
+      }
+    });
+  }
+
+  // 4. Fallback or generic structured learning points
+  const lTitle = lesson?.lessonTitle || fallbackLessonTitle || '';
+  const cleanTitle = lTitle.replace(/^មេរៀនទី\d+៖?\s*/, '').trim() || 'មេរៀន';
+
+  if (items.length < 2) {
+    addUnique(`១. និយមន័យ និងគោលគំនិតគ្រឹះនៃ ${cleanTitle}`);
+    addUnique(`២. ទ្រឹស្តីបទ រូបមន្ត និងលក្ខណៈសំខាន់ៗនៃ ${cleanTitle}`);
+    addUnique(`៣. ឧទាហរណ៍ជាក់ស្តែង និងលំហាត់អនុវត្តន៍គំរូ`);
+    addUnique(`៤. ការដោះស្រាយបញ្ហា និងសង្ខេបចំណេះដឹងគន្លឹះ`);
+  }
+
+  return items;
+}
+

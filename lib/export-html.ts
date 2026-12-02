@@ -30,10 +30,21 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
     .join('');
 
   // Step 3 activities rows
+  // Step 3 activities rows
   const step3Rows = steps.step3
-    .map((act, idx) => `
+    .map((act, idx) => {
+      const actEx = act.exercise || steps.step3Exercises?.[idx];
+      return `
       <tr class="step3-subrow">
-        <td class="col-teacher">${formatMathHtml(act.teacherActivity)}</td>
+        <td class="col-teacher">
+          ${formatMathHtml(act.teacherActivity)}
+          ${actEx ? `
+            <div style="margin-top: 8px; padding: 7px 9px; background: #fffdf0; border: 1.5px solid #fde047; border-radius: 6px; font-size: 11.5px;">
+              <div style="font-weight: bold; color: #b45309; margin-bottom: 3px;">✏️ ប្រធានលំហាត់ដែលគ្រូដាក់ (${escapeHtml(actEx.title)}) ៖</div>
+              <div style="line-height: 1.5; color: #1e293b;">${formatMathHtml(actEx.question)}</div>
+            </div>
+          ` : ''}
+        </td>
         <td class="col-step-content">
           <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 6px;">
             <strong style="color: #0369a1;">សកម្មភាព ${idx + 1}</strong>
@@ -42,22 +53,40 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
           <div class="activity-title"><strong>${escapeHtml(act.activityTitle)}</strong></div>
           <div class="content-text">${formatMathHtml(act.content)}</div>
           ${renderVisualHtml(act.imageUrl, act.imageCaption)}
+          ${(() => {
+            if (!actEx) return '';
+            return `
+              <div class="activity-single-exercise" style="margin-top: 10px; border: 1.5px solid #facc15; border-radius: 8px; overflow: hidden; background: #fffbeb;">
+                <div style="padding: 5px 10px; background: #fef08a; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #fde047;">
+                  <strong style="color: #92400e; font-size: 12px;">✏️ ${escapeHtml(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ)</strong>
+                  ${actEx.isPisa ? '<span class="pisa-badge">⭐ PISA</span>' : ''}
+                </div>
+                <div style="padding: 8px 10px; font-size: 12px; color: #1e293b; line-height: 1.5; background: #ffffff; border-bottom: 1px solid #e2e8f0;">
+                  <div style="font-weight: 600; color: #b45309; margin-bottom: 3px; font-size: 11px;">ប្រធានលំហាត់៖</div>
+                  ${formatMathHtml(actEx.question)}
+                </div>
+                ${actEx.solutionHint ? `
+                  <div style="padding: 8px 10px; background: #f0fdf4; border-top: 1px solid #bbf7d0; font-size: 12px; color: #15803d; line-height: 1.5;">
+                    <div style="font-weight: 600; color: #15803d; margin-bottom: 3px; font-size: 11px;">💡 គន្លឹះ និងជំហានដោះស្រាយ (Solution Steps)៖</div>
+                    ${formatMathHtml(actEx.solutionHint)}
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          })()}
         </td>
         <td class="col-student">
           ${formatMathHtml(act.studentActivity)}
-          ${
-            act.exercise
-              ? `
-            <div class="activity-single-exercise">
-              <span class="ex-mini-tag">${escapeHtml(act.exercise.title)}</span>
-              <div>${formatMathHtml(act.exercise.question)}</div>
+          ${actEx && actEx.solutionHint ? `
+            <div style="margin-top: 8px; padding: 7px 9px; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 6px; font-size: 11.5px;">
+              <div style="font-weight: bold; color: #15803d; margin-bottom: 3px;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${escapeHtml(actEx.title)}) ៖</div>
+              <div style="line-height: 1.5; color: #166534;">${formatMathHtml(actEx.solutionHint)}</div>
             </div>
-          `
-              : ''
-          }
+          ` : ''}
         </td>
       </tr>
-    `)
+    `;
+    })
     .join('');
 
   return `<!DOCTYPE html>
@@ -68,7 +97,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
   <title>កិច្ចតែងការបង្រៀន - ${escapeHtml(generalInfo.subject)} - ${escapeHtml(generalInfo.subTopic || generalInfo.lessonTitle)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Moul&family=Siemreap&family=STIX+Two+Math&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Moul&family=Siemreap&family=STIX+Two+Math&family=STIX+Two+Text:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <style>
     :root {
@@ -83,7 +112,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
       padding: 0;
     }
     body {
-      font-family: 'Kantumruy Pro', 'Siemreap', 'Khmer OS Battambang', 'Khmer OS Siemreap', 'Segoe UI', Tahoma, sans-serif;
+      font-family: 'Khmer OS Siemreap', 'Siemreap', 'Khmer OS', 'Segoe UI', Tahoma, sans-serif;
       font-size: 13.5px;
       line-height: 1.6;
       color: #111827;
@@ -177,7 +206,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
       text-align: left;
     }
     .school-name {
-      font-family: 'Moul', serif;
+      font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
       font-size: 14.5px;
       color: #0f172a;
       line-height: 1.8;
@@ -197,13 +226,13 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
       text-align: center;
     }
     .kingdom-title {
-      font-family: 'Moul', serif;
+      font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
       font-size: 15.5px;
       color: #0f172a;
       line-height: 1.8;
     }
     .kingdom-sub {
-      font-family: 'Moul', serif;
+      font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
       font-size: 13px;
       color: #0f172a;
       margin-top: 2px;
@@ -221,7 +250,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
       margin: 25px 0 20px 0;
     }
     .document-title {
-      font-family: 'Moul', serif;
+      font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
       font-size: 22px;
       color: #0284c7;
       letter-spacing: 0.5px;
@@ -261,7 +290,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
 
     /* Section Headings */
     .section-title {
-      font-family: 'Moul', serif;
+      font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif;
       font-size: 14.5px;
       color: #0f172a;
       border-bottom: 2px solid #0284c7;
@@ -404,7 +433,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
       border-radius: 8px;
     }
     .step3-ex-header {
-      font-family: 'Kantumruy Pro', sans-serif;
+      font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif;
       font-weight: bold;
       color: #15803d;
       font-size: 13px;
@@ -629,10 +658,10 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
 
     <!-- General Info Box -->
     <div class="meta-box">
-      <div class="meta-item"><span class="meta-label">មុខវិជ្ជា៖</span> <span class="meta-val">${escapeHtml(generalInfo.subject)}</span></div>
+      <div class="meta-item"><span class="meta-label">ឯកទេស៖</span> <span class="meta-val">${escapeHtml(generalInfo.subject)}</span></div>
       <div class="meta-item"><span class="meta-label">កម្រិតថ្នាក់៖</span> <span class="meta-val">${escapeHtml(generalInfo.grade)}</span></div>
-      <div class="meta-item"><span class="meta-label">ជំពូក៖</span> <span class="meta-val">${escapeHtml(generalInfo.chapter)}</span></div>
-      <div class="meta-item"><span class="meta-label">មេរៀន៖</span> <span class="meta-val">${escapeHtml(generalInfo.lessonTitle)}</span></div>
+      <div class="meta-item"><span class="meta-label">ជំពូក៖</span> <span class="meta-val" style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-weight: normal;">${escapeHtml(generalInfo.chapter)}</span></div>
+      <div class="meta-item"><span class="meta-label">មេរៀន៖</span> <span class="meta-val" style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-weight: normal;">${escapeHtml(generalInfo.lessonTitle)}</span></div>
       <div class="meta-item" style="grid-column: span 2;"><span class="meta-label">ចំណងជើងរង៖</span> <span class="meta-val"><strong>${escapeHtml(generalInfo.subTopic)}</strong></span></div>
       <div class="meta-item"><span class="meta-label">រយៈពេលបង្រៀន៖</span> <span class="meta-val">${escapeHtml(generalInfo.duration)}</span></div>
       <div class="meta-item"><span class="meta-label">កាលបរិច្ឆេទបង្រៀន៖</span> <span class="meta-val">${escapeHtml(teacherInfo.date)}</span></div>
@@ -665,6 +694,22 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
     <ul class="item-list">
       ${studentMaterialsList}
     </ul>
+    ${
+      data.documentFolder && data.documentFolder.documents.length > 0
+        ? `
+    <div class="sub-section-title">៣. ${data.documentFolder.folderName || 'ថតឯកសារមេរៀន (Lesson Documents Folder)'} (${data.documentFolder.documents.length} ឯកសារ)៖</div>
+    <ul class="item-list">
+      ${data.documentFolder.documents
+        .map(
+          (d) =>
+            `<li><strong>${d.title}</strong> [${d.categoryLabel || d.category}] ${
+              d.fileName ? `— <em>${d.fileName} (${d.fileSize || d.fileType})</em>` : ''
+            }${d.description ? ` : ${d.description}` : ''}</li>`
+        )
+        .join('')}
+    </ul>`
+        : ''
+    }
 
     <!-- Section III: 5-Step Process Table -->
     <div class="section-title">III. ដំណើរការបង្រៀន និងរៀន (Teaching and Learning Process - 5 Steps)</div>
@@ -694,7 +739,17 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
 
           <!-- Step 2 -->
           <tr>
-            <td class="col-teacher">${formatMathHtml(steps.step2.teacherActivity)}</td>
+            <td class="col-teacher">
+              ${formatMathHtml(steps.step2.teacherActivity)}
+              ${steps.step2.exercises && steps.step2.exercises.length > 0 ? `
+                <div style="margin-top: 8px; padding: 7px 9px; background: #fffdf0; border: 1.5px solid #fde047; border-radius: 6px; font-size: 11.5px;">
+                  <div style="font-weight: bold; color: #b45309; margin-bottom: 3px;">✏️ ប្រធានសំណួរ/លំហាត់រំឭក (គ្រូដាក់) ៖</div>
+                  <ul style="margin-left: 14px; font-size: 11px; line-height: 1.4;">
+                    ${steps.step2.exercises.map(ex => `<li>${formatMathHtml(ex.split('\n')[0] || ex)}</li>`).join('')}
+                  </ul>
+                </div>
+              ` : ''}
+            </td>
             <td class="col-step-content">
               <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #fed7aa; padding-bottom: 4px; margin-bottom: 6px;">
                 <strong style="color: #7c2d12;">ជំហានទី២៖ រំឭកមេរៀនចាស់</strong>
@@ -704,15 +759,32 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
               ${renderVisualHtml(steps.step2.imageUrl, steps.step2.imageCaption)}
               ${renderExercisesHtml(steps.step2.exercises, 'លំហាត់រំឭកមេរៀនចាស់ (Review Exercises)')}
             </td>
-            <td class="col-student">${formatMathHtml(steps.step2.studentActivity)}</td>
+            <td class="col-student">
+              ${formatMathHtml(steps.step2.studentActivity)}
+              ${steps.step2.exercises && steps.step2.exercises.length > 0 ? `
+                <div style="margin-top: 8px; padding: 7px 9px; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 6px; font-size: 11.5px;">
+                  <div style="font-weight: bold; color: #15803d; margin-bottom: 3px;">💡 គន្លឹះ និងចម្លើយរំឭក (សិស្សឆ្លើយ និងកត់ត្រា) ៖</div>
+                  <ul style="margin-left: 14px; font-size: 11px; line-height: 1.4; color: #166534;">
+                    ${steps.step2.exercises.map(ex => {
+                      const lines = ex.split('\n');
+                      const ans = lines.slice(1).join(' ') || lines[0];
+                      return `<li>${formatMathHtml(ans)}</li>`;
+                    }).join('')}
+                  </ul>
+                </div>
+              ` : ''}
+            </td>
           </tr>
 
           <!-- Step 3 Header -->
           <tr class="step-main-header">
-            <td colspan="3">
-              <strong>ជំហានទី៣៖ មេរៀនថ្មី (New Lesson) — ${escapeHtml(generalInfo.subTopic || generalInfo.lessonTitle)}</strong>
-              <div style="font-size: 12px; font-weight: normal; margin-top: 3px; color: #475569;">
-                វិធីសាស្ត្រ៖ ${escapeHtml(generalInfo.methodology)} | យុទ្ធវិធី៖ ${escapeHtml(generalInfo.strategy)}
+            <td colspan="3" style="text-align: center; background-color: #f1f5f9; padding: 10px 14px;">
+              <div style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 15px; color: #0f172a; margin-bottom: 2px;">ជំហានទី៣</div>
+              <div style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 13.5px; color: #0284c7; margin-bottom: 2px;">ខ្លឹមសារមេរៀនថ្មី (${escapeHtml(steps.step3?.[0]?.time || '៦០នាទី')})</div>
+              <div style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 13.5px; color: #0f172a; margin-bottom: 2px;">${escapeHtml(generalInfo.chapter ? `${generalInfo.chapter}៖ ${generalInfo.lessonTitle}` : generalInfo.lessonTitle)}</div>
+              ${generalInfo.subTopic ? `<div style="font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-weight: 700; font-size: 12.5px; color: #0369a1; margin-top: 2px;">${escapeHtml(generalInfo.subTopic)}</div>` : ''}
+              <div style="font-size: 11.5px; font-weight: normal; margin-top: 4px; color: #475569;">
+                (វិធីសាស្ត្រ៖ ${escapeHtml(generalInfo.methodology)} | យុទ្ធវិធី៖ ${escapeHtml(generalInfo.strategy)})
               </div>
               ${renderVisualHtml(steps.step3ImageUrl, steps.step3ImageCaption)}
               ${renderStep3ExercisesHtml(steps.step3Exercises)}
@@ -724,7 +796,17 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
 
           <!-- Step 4 -->
           <tr>
-            <td class="col-teacher">${formatMathHtml(steps.step4.teacherActivity)}</td>
+            <td class="col-teacher">
+              ${formatMathHtml(steps.step4.teacherActivity)}
+              ${steps.step4.exercises && steps.step4.exercises.length > 0 ? `
+                <div style="margin-top: 8px; padding: 7px 9px; background: #fffdf0; border: 1.5px solid #fde047; border-radius: 6px; font-size: 11.5px;">
+                  <div style="font-weight: bold; color: #b45309; margin-bottom: 3px;">✏️ ប្រធានលំហាត់ពង្រឹងចំណេះដឹង (គ្រូដាក់) ៖</div>
+                  <ul style="margin-left: 14px; font-size: 11px; line-height: 1.4;">
+                    ${steps.step4.exercises.map(ex => `<li>${formatMathHtml(ex.split('\n')[0] || ex)}</li>`).join('')}
+                  </ul>
+                </div>
+              ` : ''}
+            </td>
             <td class="col-step-content">
               <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e9d5ff; padding-bottom: 4px; margin-bottom: 6px;">
                 <strong style="color: #581c87;">ជំហានទី៤៖ ពង្រឹងចំណេះដឹង</strong>
@@ -734,7 +816,21 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
               ${renderVisualHtml(steps.step4.imageUrl, steps.step4.imageCaption)}
               ${renderExercisesHtml(steps.step4.exercises, 'លំហាត់ពង្រឹងចំណេះដឹង (Consolidation Exercises)')}
             </td>
-            <td class="col-student">${formatMathHtml(steps.step4.studentActivity)}</td>
+            <td class="col-student">
+              ${formatMathHtml(steps.step4.studentActivity)}
+              ${steps.step4.exercises && steps.step4.exercises.length > 0 ? `
+                <div style="margin-top: 8px; padding: 7px 9px; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 6px; font-size: 11.5px;">
+                  <div style="font-weight: bold; color: #15803d; margin-bottom: 3px;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត ៖</div>
+                  <ul style="margin-left: 14px; font-size: 11px; line-height: 1.4; color: #166534;">
+                    ${steps.step4.exercises.map(ex => {
+                      const lines = ex.split('\n');
+                      const sol = lines.slice(1).join(' ') || lines[0];
+                      return `<li>${formatMathHtml(sol)}</li>`;
+                    }).join('')}
+                  </ul>
+                </div>
+              ` : ''}
+            </td>
           </tr>
 
           <!-- Step 5 -->
@@ -893,28 +989,51 @@ function renderStep3ExercisesHtml(exercises?: Step3Exercise[]): string {
   `;
 }
 
+function normalizeStemText(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\\n(?![a-zA-Z])/g, '\n')
+    .replace(/\^\{\s*\\circ\s*\}\s*\\(?:text|mathrm|rm)\{([CFK])\}/g, '°$1')
+    .replace(/\^\\circ\s*\\(?:text|mathrm|rm)\{([CFK])\}/g, '°$1')
+    .replace(/\^\{\s*\\circ\s*\}\s*([CF])(?![a-zA-Z])/g, '°$1')
+    .replace(/\^\\circ\s*([CF])(?![a-zA-Z])/g, '°$1')
+    .replace(/\^\{\s*\\circ\s*\}/g, '°')
+    .replace(/\^\\circ(?![a-zA-Z])/g, '°')
+    .replace(/\\circ(?=[CF](?![a-zA-Z]))/g, '°');
+}
+
+function toKatexDegrees(tex: string): string {
+  return tex
+    .replace(/°C/g, '^{\\circ}\\text{C}')
+    .replace(/°F/g, '^{\\circ}\\text{F}')
+    .replace(/°/g, '^{\\circ}');
+}
+
 function formatMathHtml(rawText?: string): string {
-  if (!rawText) return '';
+  const normalized = normalizeStemText(rawText);
+  if (!normalized) return '';
   const regex = /(\$\$[\s\S]*?\$\$|\$[^$\n]+?\$)/g;
   let result = '';
   let lastIndex = 0;
   let match: RegExpExecArray | null;
 
-  while ((match = regex.exec(rawText)) !== null) {
+  while ((match = regex.exec(normalized)) !== null) {
     if (match.index > lastIndex) {
-      result += formatPlainMathHtml(rawText.slice(lastIndex, match.index));
+      result += formatPlainMathHtml(normalized.slice(lastIndex, match.index));
     }
     const matchStr = match[0];
     if (matchStr.startsWith('$$') && matchStr.endsWith('$$')) {
       try {
-        const rendered = katex.renderToString(matchStr.slice(2, -2).trim(), { displayMode: true, throwOnError: false });
+        const rendered = katex.renderToString(toKatexDegrees(matchStr.slice(2, -2).trim()), { displayMode: true, throwOnError: false });
         result += `<div class="mathtype-block">${rendered}</div>`;
       } catch {
         result += `<div class="mathtype-block font-serif">${escapeHtml(matchStr)}</div>`;
       }
     } else if (matchStr.startsWith('$') && matchStr.endsWith('$')) {
       try {
-        const rendered = katex.renderToString(matchStr.slice(1, -1).trim(), { displayMode: false, throwOnError: false });
+        const rendered = katex.renderToString(toKatexDegrees(matchStr.slice(1, -1).trim()), { displayMode: false, throwOnError: false });
         result += `<span class="mathtype-inline">${rendered}</span>`;
       } catch {
         result += `<span class="mathtype-inline font-serif">${escapeHtml(matchStr)}</span>`;
@@ -923,8 +1042,8 @@ function formatMathHtml(rawText?: string): string {
     lastIndex = regex.lastIndex;
   }
 
-  if (lastIndex < rawText.length) {
-    result += formatPlainMathHtml(rawText.slice(lastIndex));
+  if (lastIndex < normalized.length) {
+    result += formatPlainMathHtml(normalized.slice(lastIndex));
   }
 
   return result;
@@ -932,21 +1051,106 @@ function formatMathHtml(rawText?: string): string {
 
 function formatPlainMathHtml(text: string): string {
   if (!text) return '';
-  // Check for common plain math equations like y = 2x + 1 or S = a * b or Delta = b^2 - 4ac
-  let escaped = escapeHtml(text);
-  // Auto-format power ^2, ^3, etc into sup
-  escaped = escaped.replace(/\^([0-9a-zA-Z]+)/g, '<sup class="mathtype-sup" style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">$1</sup>');
-  escaped = escaped.replace(/_([0-9a-zA-Z]+)/g, '<sub class="mathtype-sub" style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">$1</sub>');
-  escaped = escaped.replace(/²/g, '<sup class="mathtype-sup" style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">2</sup>');
-  escaped = escaped.replace(/³/g, '<sup class="mathtype-sup" style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">3</sup>');
-  escaped = escaped.replace(/Δ/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">&Delta;</span>');
-  escaped = escaped.replace(/π/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">&pi;</span>');
-  escaped = escaped.replace(/×/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; padding: 0 2px;">&times;</span>');
-  escaped = escaped.replace(/÷/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; padding: 0 2px;">&divide;</span>');
-  escaped = escaped.replace(/±/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; padding: 0 2px;">&plusmn;</span>');
-  escaped = escaped.replace(/√/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">&radic;</span>');
 
-  return nl2br(escaped);
+  const lines = text.split('\n');
+  const unifiedMathRegex =
+    /(?:[+\-]?[0-9a-zA-Z°\(\)]+(?:[0-9a-zA-Z\s°\(\)\[\]\{\}\+\-\*\/\^\_\.\,\×\÷\±\√\=\<\>\≤\≥\≠\≈]*(?:=|<|>|≤|≥|≠|≈)[0-9a-zA-Z\s°\(\)\[\]\{\}\+\-\*\/\^\_\.\,\×\÷\±\√\=\<\>\≤\≥\≠\≈]*)+[0-9a-zA-Z°CF\)\]\}]+|\([a-zA-Z0-9\s\+\-]+\)\([a-zA-Z0-9\s\+\-]+\)|[0-9]*[a-zA-Z]\([+\-]?[a-zA-Z0-9\s\+\-\.,]+\)|[+\-]?[0-9a-zA-Z\)]+\^(?:\{[^}]+\}|[+-]?[0-9a-zA-Z]+)|[a-zA-Z]+_(?:\{[^}]+\}|[0-9a-zA-Z]+)|\b(?:H2O|CO2|H2SO4|HNO3|HCl|NaOH|NaCl|CaCO3|C6H12O6|O2|N2|H2|Cl2|NH3|CH4|SO2|NO2|Fe2O3|Ca\(OH\)2|MgO|CuSO4)\b|[+\-]\d+(?:\.\d+)?(?:°[CF])?|\d+(?:\.\d+)?°[CF]|\b[0-9a-zA-Z\(\)]+(?:\s*[\+\-\*\/\×\÷\±]\s*[0-9a-zA-Z\(\)]+)+\b|(?<![\\a-zA-Z])[xyztabcnPQR](?![a-zA-Z]))/g;
+
+  const renderedLines = lines.map((line) => {
+    let workingLine = line;
+    let lineResult = '';
+
+    const bulletMatch = workingLine.match(/^(\s*(?:[\u17E0-\u17E90-9]+|[ក-អa-zA-Z])[\.\)]\s*)/);
+    if (bulletMatch) {
+      lineResult += escapeHtml(bulletMatch[1]);
+      workingLine = workingLine.slice(bulletMatch[1].length);
+    }
+
+    let cursor = 0;
+    let match: RegExpExecArray | null;
+    unifiedMathRegex.lastIndex = 0;
+    let foundAny = false;
+
+    while ((match = unifiedMathRegex.exec(workingLine)) !== null) {
+      foundAny = true;
+      let tokenStart = match.index;
+      let tokenEnd = unifiedMathRegex.lastIndex;
+      let matchStr = match[0];
+
+      while (matchStr.startsWith(' ')) {
+        matchStr = matchStr.slice(1);
+        tokenStart++;
+      }
+      while (matchStr.endsWith(' ')) {
+        matchStr = matchStr.slice(0, -1);
+        tokenEnd--;
+      }
+      while (matchStr.startsWith('(')) {
+        const opens = (matchStr.match(/\(/g) || []).length;
+        const closes = (matchStr.match(/\)/g) || []).length;
+        if (opens > closes) {
+          matchStr = matchStr.slice(1);
+          tokenStart++;
+        } else {
+          break;
+        }
+      }
+      while (matchStr.endsWith(')')) {
+        const opens = (matchStr.match(/\(/g) || []).length;
+        const closes = (matchStr.match(/\)/g) || []).length;
+        if (closes > opens) {
+          matchStr = matchStr.slice(0, -1);
+          tokenEnd--;
+        } else {
+          break;
+        }
+      }
+
+      if (tokenStart > cursor) {
+        lineResult += escapeHtml(workingLine.slice(cursor, tokenStart));
+      }
+
+      if (matchStr) {
+        let texStr = matchStr
+          .replace(/<->|<=>/g, ' \\rightleftharpoons ')
+          .replace(/->/g, ' \\rightarrow ');
+        if (/^(?:[A-Z][a-z]?\d*|\([A-Z][a-z]?\d*\)\d*)+$/.test(texStr) && /\d/.test(texStr)) {
+          texStr = `\\mathrm{${texStr.replace(/([A-Za-z\)])(\d+)/g, '$1_{$2}')}}`;
+        } else {
+          texStr = toKatexDegrees(texStr)
+            .replace(
+              /\b(\d*)(H2O|CO2|H2SO4|HNO3|Na2SO4|HCl|NaOH|NaCl|CaCO3|C6H12O6|O2|N2|H2|Cl2|NH3|CH4|SO2|NO2|Fe2O3|Ca\(OH\)2|MgO|CuSO4)\b/g,
+              (_m, coeff, chem) => `${coeff}\\mathrm{${chem.replace(/([A-Za-z\)])(\d+)/g, '$1_{$2}')}}`
+            )
+            .replace(/×/g, '\\times ')
+            .replace(/÷/g, '\\div ')
+            .replace(/±/g, '\\pm ')
+            .replace(/≤/g, '\\le ')
+            .replace(/≥/g, '\\ge ')
+            .replace(/≠/g, '\\neq ')
+            .replace(/≈/g, '\\approx ');
+        }
+        try {
+          const rendered = katex.renderToString(texStr, { displayMode: false, throwOnError: false });
+          lineResult += `<span class="mathtype-inline">${rendered}</span>`;
+        } catch {
+          lineResult += `<span class="mathtype-inline" style="font-family: 'Cambria Math', 'Times New Roman', serif; font-style: italic;">${escapeHtml(matchStr)}</span>`;
+        }
+      }
+
+      cursor = tokenEnd;
+    }
+
+    if (foundAny && cursor < workingLine.length) {
+      lineResult += escapeHtml(workingLine.slice(cursor));
+    } else if (!foundAny) {
+      lineResult += escapeHtml(workingLine);
+    }
+
+    return lineResult;
+  });
+
+  return renderedLines.join('<br/>');
 }
 
 export function escapeHtml(str?: string): string {
@@ -970,31 +1174,109 @@ function sanitizeFileName(str?: string): string {
 
 function formatMathWord(rawText?: string): string {
   if (!rawText) return '';
-  // Escape html first, then insert safe Word math spans
-  let text = escapeHtml(rawText);
+  const normalized = rawText
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .replace(/\\n(?![a-zA-Z])/g, '\n');
 
-  // Convert LaTeX and plain math into clean Word HTML tags styled with Cambria Math / Times New Roman
+  // Escape html first, then convert LaTeX and STEM formulas into clean MathType Cambria Math HTML
+  let text = escapeHtml(normalized);
+
+  // 1. Convert degree/temperature commands BEFORE generic ^ superscript replacement
   text = text
-    .replace(/\$\$(.*?)\$\$/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-size: 10.5pt; font-weight: 500; display: block; text-align: center; margin: 4pt 0;">$1</span>')
-    .replace(/\$(.*?)\$/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-size: 10.5pt; font-weight: 500;">$1</span>')
-    .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1 / $2)')
-    .replace(/\^([0-9a-zA-Z]+|\{[^}]+\})/g, (_m, p1) => `<sup style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">${p1.replace(/[{}]/g, '')}</sup>`)
-    .replace(/_([0-9a-zA-Z]+|\{[^}]+\})/g, (_m, p1) => `<sub style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">${p1.replace(/[{}]/g, '')}</sub>`)
-    .replace(/²/g, '<sup style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">2</sup>')
-    .replace(/³/g, '<sup style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-weight: bold;">3</sup>')
-    .replace(/\\times/g, '×')
-    .replace(/\\div/g, '÷')
-    .replace(/\\pm/g, '±')
-    .replace(/\\approx/g, '≈')
-    .replace(/\\le/g, '≤')
-    .replace(/\\ge/g, '≥')
-    .replace(/\\neq/g, '≠')
-    .replace(/\\Delta/g, 'Δ')
-    .replace(/\\pi/g, 'π')
+    .replace(/\^\{\s*\\circ\s*\}\s*\\(?:text|mathrm|rm)\{([CFK])\}/g, '°$1')
+    .replace(/\^\\circ\s*\\(?:text|mathrm|rm)\{([CFK])\}/g, '°$1')
+    .replace(/\^\{\s*\\circ\s*\}\s*([CF])(?![a-zA-Z])/g, '°$1')
+    .replace(/\^\\circ\s*([CF])(?![a-zA-Z])/g, '°$1')
+    .replace(/\^\{\s*\\circ\s*\}/g, '°')
+    .replace(/\^\\circ(?![a-zA-Z])/g, '°')
+    .replace(/\\circ\b|\\degree\b/g, '°');
+
+  // 2. Wrap explicit $$...$$ and $...$ blocks in Cambria Math
+  text = text
+    .replace(/\$\$([\s\S]*?)\$\$/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-size: 10.5pt; display: block; text-align: center; margin: 4pt 0;">$1</span>')
+    .replace(/\$([^$\n]+?)\$/g, '<span style="font-family: \'Cambria Math\', \'Times New Roman\', serif; font-size: 10.5pt;">$1</span>');
+
+  // 3. Fractions, radicals, macros, scripts, and all Math/Physics/Chemistry/Biology symbols
+  text = text
+    .replace(/\\(?:text|mathrm|mathbf|mathit|operatorname|ce|rm|bf)\{([^}]*)\}/g, '$1')
+    .replace(/\\mathbb\{N\}/g, 'ℕ')
+    .replace(/\\mathbb\{Z\}/g, 'ℤ')
+    .replace(/\\mathbb\{Q\}/g, 'ℚ')
+    .replace(/\\mathbb\{R\}/g, 'ℝ')
+    .replace(/\\mathbb\{C\}/g, 'ℂ')
+    .replace(/\\vec\{([^}]+)\}/g, '$1&#8407;')
+    .replace(/\\overline\{([^}]+)\}/g, '<span style="text-decoration: overline;">$1</span>')
+    .replace(/\\widehat\{([^}]+)\}/g, '∠$1')
+    .replace(/\\d?frac\{([^}]+)\}\{([^}]+)\}|\\tfrac\{([^}]+)\}\{([^}]+)\}/g, (_m, a, b, c, d) => {
+      const num = a ?? c;
+      const den = b ?? d;
+      return `<span style="font-family: 'Cambria Math', 'Times New Roman', serif;">(${num})/(${den})</span>`;
+    })
+    .replace(/\\sqrt\[([^\]]+)\]\{([^}]+)\}/g, '<sup style="font-size: 7.5pt;">$1</sup>√($2)')
     .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
-    .replace(/\^\\circ\\text\{C\}|\^\{\\circ\}C|\^\\circ C/g, '°C')
-    .replace(/\^\\circ\\text\{F\}|\^\{\\circ\}F|\^\\circ F/g, '°F')
-    .replace(/\\text\{([^}]+)\}/g, '$1');
+    .replace(/\^(\{[^}]+\}|[+-]?[0-9a-zA-Z]+)/g, (_m, p1) => `<sup style="font-family: 'Cambria Math', 'Times New Roman', serif;">${p1.replace(/[{}]/g, '')}</sup>`)
+    .replace(/_(\{[^}]+\}|[0-9a-zA-Z]+)/g, (_m, p1) => `<sub style="font-family: 'Cambria Math', 'Times New Roman', serif;">${p1.replace(/[{}]/g, '')}</sub>`)
+    .replace(/²/g, '<sup style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">2</sup>')
+    .replace(/³/g, '<sup style="font-family: \'Cambria Math\', \'Times New Roman\', serif;">3</sup>')
+    .replace(/\\times\b/g, ' × ')
+    .replace(/\\div\b/g, ' ÷ ')
+    .replace(/\\pm\b/g, ' ± ')
+    .replace(/\\mp\b/g, ' ∓ ')
+    .replace(/\\cdot\b/g, '·')
+    .replace(/\\approx\b/g, ' ≈ ')
+    .replace(/\\leq?\b/g, ' ≤ ')
+    .replace(/\\geq?\b/g, ' ≥ ')
+    .replace(/\\neq?\b/g, ' ≠ ')
+    .replace(/\\equiv\b/g, ' ≡ ')
+    .replace(/\\cong\b/g, ' ≅ ')
+    .replace(/\\propto\b/g, ' ∝ ')
+    .replace(/\\rightleftharpoons\b/g, ' ⇌ ')
+    .replace(/\\leftrightarrow\b/g, ' ↔ ')
+    .replace(/\\implies\b|\\Rightarrow\b/g, ' ⇒ ')
+    .replace(/\\iff\b|\\Leftrightarrow\b/g, ' ⇔ ')
+    .replace(/\\to\b|\\rightarrow\b/g, ' → ')
+    .replace(/\\leftarrow\b/g, ' ← ')
+    .replace(/\\uparrow\b/g, '↑')
+    .replace(/\\downarrow\b/g, '↓')
+    .replace(/\\angle\b/g, '∠')
+    .replace(/\\triangle\b/g, '△')
+    .replace(/\\perp\b/g, ' ⊥ ')
+    .replace(/\\parallel\b/g, ' ∥ ')
+    .replace(/\\in\b/g, ' ∈ ')
+    .replace(/\\notin\b/g, ' ∉ ')
+    .replace(/\\subset\b/g, ' ⊂ ')
+    .replace(/\\cup\b/g, ' ∪ ')
+    .replace(/\\cap\b/g, ' ∩ ')
+    .replace(/\\Delta\b/g, 'Δ')
+    .replace(/\\delta\b/g, 'δ')
+    .replace(/\\alpha\b/g, 'α')
+    .replace(/\\beta\b/g, 'β')
+    .replace(/\\gamma\b/g, 'γ')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\lambda\b/g, 'λ')
+    .replace(/\\mu\b/g, 'μ')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\rho\b/g, 'ρ')
+    .replace(/\\sigma\b/g, 'σ')
+    .replace(/\\Sigma\b/g, 'Σ')
+    .replace(/\\eta\b/g, 'η')
+    .replace(/\\phi\b|\\varphi\b/g, 'φ')
+    .replace(/\\psi\b/g, 'ψ')
+    .replace(/\\omega\b/g, 'ω')
+    .replace(/\\Omega\b/g, 'Ω')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\left\(/g, '(')
+    .replace(/\\right\)/g, ')')
+    .replace(/\\left\[/g, '[')
+    .replace(/\\right\]/g, ']')
+    .replace(/\\left\|/g, '|')
+    .replace(/\\right\|/g, '|')
+    .replace(/\\quad\b|\\qquad\b|\\[,;!]/g, ' ')
+    // Format common plain chemical formulas in Word HTML (H2O -> H₂O, CO2 -> CO₂, H2SO4 -> H₂SO₄)
+    .replace(/\b(H2O|CO2|H2SO4|HNO3|CaCO3|C6H12O6|O2|N2|H2|Cl2|NH3|CH4|SO2|NO2|Fe2O3|CuSO4)\b/g, (chem) =>
+      `<span style="font-family: 'Cambria Math', 'Times New Roman', serif;">${chem.replace(/(\d+)/g, '<sub>$1</sub>')}</span>`
+    );
 
   return nl2br(text);
 }
@@ -1039,11 +1321,18 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
 
   // Step 3 activities rows for Word
   const step3Rows = steps.step3
-    .map(
-      (act, idx) => `
+    .map((act, idx) => {
+      const actEx = act.exercise || steps.step3Exercises?.[idx];
+      return `
       <tr>
         <td style="width: 33%; border: 1pt solid #000000; padding: 6pt; vertical-align: top;">
           ${formatMathWord(act.teacherActivity)}
+          ${actEx ? `
+            <div style="margin-top: 6pt; padding: 5pt; background-color: #fefce8; border: 1pt solid #fef08a;">
+              <strong style="color: #854d0e; font-size: 9.5pt;">✏️ ប្រធានលំហាត់ (គ្រូដាក់ - ${escapeHtml(actEx.title)}) ៖</strong>
+              <div style="font-size: 9.5pt; margin-top: 2pt;">${formatMathWord(actEx.question)}</div>
+            </div>
+          ` : ''}
         </td>
         <td style="width: 34%; border: 1pt solid #000000; padding: 6pt; vertical-align: top;">
           <div style="font-weight: bold; color: #0369a1; border-bottom: 1pt solid #cbd5e1; padding-bottom: 3pt; margin-bottom: 4pt;">
@@ -1056,13 +1345,34 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             ${formatMathWord(act.content)}
           </div>
           ${renderVisualWord(act.imageUrl, act.imageCaption)}
+          ${actEx ? `
+            <div style="margin-top: 6pt; border: 1pt solid #facc15; background-color: #fffbeb; padding: 5pt;">
+              <div style="font-weight: bold; color: #92400e; font-size: 9.5pt; border-bottom: 1pt solid #fef08a; padding-bottom: 2pt; margin-bottom: 3pt;">
+                ✏️ ${escapeHtml(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ) ${actEx.isPisa ? '<span style="color:#b45309;">[PISA]</span>' : ''}
+              </div>
+              <div style="font-size: 9.5pt; background: #ffffff; padding: 4pt; border: 0.5pt solid #e2e8f0; margin-bottom: 3pt;">
+                <strong style="color: #b45309;">ប្រធានលំហាត់៖</strong> ${formatMathWord(actEx.question)}
+              </div>
+              ${actEx.solutionHint ? `
+                <div style="font-size: 9.5pt; background: #f0fdf4; padding: 4pt; border: 0.5pt solid #bbf7d0; color: #166534;">
+                  <strong>💡 គន្លឹះ និងជំហានដោះស្រាយ (Solution Steps)៖</strong> ${formatMathWord(actEx.solutionHint)}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
         </td>
         <td style="width: 33%; border: 1pt solid #000000; padding: 6pt; vertical-align: top;">
           ${formatMathWord(act.studentActivity)}
+          ${actEx && actEx.solutionHint ? `
+            <div style="margin-top: 6pt; padding: 5pt; background-color: #f0fdf4; border: 1pt solid #86efac;">
+              <strong style="color: #166534; font-size: 9.5pt;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${escapeHtml(actEx.title)}) ៖</strong>
+              <div style="font-size: 9.5pt; color: #15803d; margin-top: 2pt;">${formatMathWord(actEx.solutionHint)}</div>
+            </div>
+          ` : ''}
         </td>
       </tr>
-    `
-    )
+    `;
+    })
     .join('');
 
   // Step 2 review exercises
@@ -1200,7 +1510,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
         <!-- General Info Metadata Grid in Table -->
         <table width="100%" border="1" cellpadding="3" cellspacing="0" style="width: 100%; border-collapse: collapse; border: 1pt solid #94a3b8; background-color: #f8fafc; font-size: 9.5pt; margin-bottom: 6pt;">
           <tr>
-            <td width="50%" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>មុខវិជ្ជា៖</strong> ${escapeHtml(generalInfo.subject)}</td>
+            <td width="50%" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>ឯកទេស៖</strong> ${escapeHtml(generalInfo.subject)}</td>
             <td width="50%" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>កាលបរិច្ឆេទ៖</strong> ${escapeHtml(teacherInfo.date || '..../..../២០២៦')}</td>
           </tr>
           <tr>
@@ -1208,10 +1518,10 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             <td width="50%" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>រយៈពេល៖</strong> ${escapeHtml(generalInfo.duration)}</td>
           </tr>
           <tr>
-            <td colspan="2" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>ជំពូក៖</strong> ${escapeHtml(generalInfo.chapter)}</td>
+            <td colspan="2" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>ជំពូក៖</strong> <span style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-weight: normal;">${escapeHtml(generalInfo.chapter)}</span></td>
           </tr>
           <tr>
-            <td colspan="2" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>មេរៀន៖</strong> ${escapeHtml(generalInfo.lessonTitle)}</td>
+            <td colspan="2" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>មេរៀន៖</strong> <span style="font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-weight: normal;">${escapeHtml(generalInfo.lessonTitle)}</span></td>
           </tr>
           <tr>
             <td colspan="2" style="border: 1pt solid #cbd5e1; padding: 2.5pt 5pt;"><strong>ចំណងជើងរង៖</strong> ${escapeHtml(generalInfo.subTopic)}</td>
@@ -1258,6 +1568,25 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
               <ul style="margin-top: 2pt; margin-bottom: 1pt; margin-left: 14pt;">${studentMaterialsList}</ul>
             </td>
           </tr>
+          ${
+            data.documentFolder && data.documentFolder.documents.length > 0
+              ? `<tr>
+            <td colspan="2" style="border: 1pt solid #cbd5e1; vertical-align: top; padding: 4pt 6pt; background-color: #fffbeb;">
+              <strong>៣. ${data.documentFolder.folderName || 'ថតឯកសារមេរៀន (Lesson Documents Folder)'} (${data.documentFolder.documents.length} ឯកសារ)៖</strong>
+              <ul style="margin-top: 2pt; margin-bottom: 1pt; margin-left: 14pt;">
+                ${data.documentFolder.documents
+                  .map(
+                    (d) =>
+                      `<li><strong>${d.title}</strong> [${d.categoryLabel || d.category}] ${
+                        d.fileName ? `— <em>${d.fileName} (${d.fileSize || d.fileType})</em>` : ''
+                      }</li>`
+                  )
+                  .join('')}
+              </ul>
+            </td>
+          </tr>`
+              : ''
+          }
         </table>
 
         <!-- Section III: 5 Steps Teaching Process Table (3 COLUMNS) -->
@@ -1298,6 +1627,14 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             <tr style="background-color: #fffdf5; page-break-inside: avoid;">
               <td style="width: 33%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 ${formatMathWord(steps.step2.teacherActivity)}
+                ${steps.step2.exercises && steps.step2.exercises.length > 0 ? `
+                  <div style="margin-top: 6pt; padding: 4pt; background-color: #fefce8; border: 1pt solid #fef08a;">
+                    <strong style="color: #854d0e; font-size: 9pt;">✏️ ប្រធានសំណួរ/លំហាត់រំឭក (គ្រូដាក់) ៖</strong>
+                    <ul style="margin-top: 2pt; margin-left: 14pt; font-size: 9pt;">
+                      ${steps.step2.exercises.map(ex => `<li>${formatMathWord(ex.split('\n')[0] || ex)}</li>`).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
               </td>
               <td style="width: 34%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 <div style="font-weight: bold; color: #7c2d12; border-bottom: 1pt solid #fed7aa; padding-bottom: 2pt; margin-bottom: 3pt;">
@@ -1309,17 +1646,36 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
               </td>
               <td style="width: 33%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 ${formatMathWord(steps.step2.studentActivity)}
+                ${steps.step2.exercises && steps.step2.exercises.length > 0 ? `
+                  <div style="margin-top: 6pt; padding: 4pt; background-color: #f0fdf4; border: 1pt solid #86efac;">
+                    <strong style="color: #166534; font-size: 9pt;">💡 គន្លឹះ និងចម្លើយរំឭក (សិស្សឆ្លើយ និងកត់ត្រា) ៖</strong>
+                    <ul style="margin-top: 2pt; margin-left: 14pt; font-size: 9pt; color: #15803d;">
+                      ${steps.step2.exercises.map(ex => {
+                        const lines = ex.split('\n');
+                        const ans = lines.slice(1).join(' ') || lines[0];
+                        return `<li>${formatMathWord(ans)}</li>`;
+                      }).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
               </td>
             </tr>
 
             <!-- Step 3 Main Banner -->
-            <tr style="background-color: #f0f9ff; page-break-inside: avoid;">
-              <td colspan="3" style="border: 1.5pt solid #0284c7; padding: 5pt 7pt; vertical-align: top;">
-                <div style="font-weight: bold; font-size: 10.5pt; color: #0369a1;">
-                  ជំហានទី៣៖ មេរៀនថ្មី — ${escapeHtml(generalInfo.subTopic || generalInfo.lessonTitle)}
+            <tr style="background-color: #f1f5f9; page-break-inside: avoid;">
+              <td colspan="3" style="border: 1.5pt solid #0284c7; padding: 6pt 8pt; vertical-align: top; text-align: center;">
+                <div style="font-weight: bold; font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 11pt; color: #0f172a; margin-bottom: 2pt;">
+                  ជំហានទី៣
                 </div>
-                <div style="font-size: 9pt; color: #475569; margin-top: 1pt;">
-                  វិធីសាស្ត្រ៖ ${escapeHtml(generalInfo.methodology)} | យុទ្ធវិធី៖ ${escapeHtml(generalInfo.strategy)}
+                <div style="font-weight: bold; font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 10pt; color: #0284c7; margin-bottom: 2pt;">
+                  ខ្លឹមសារមេរៀនថ្មី (${escapeHtml(steps.step3?.[0]?.time || '៦០នាទី')})
+                </div>
+                <div style="font-weight: bold; font-family: 'Khmer OS Muol Light', 'Khmer OS Moul Light', 'Moul', serif; font-size: 10pt; color: #0f172a; margin-bottom: 2pt;">
+                  ${escapeHtml(generalInfo.chapter ? `${generalInfo.chapter}៖ ${generalInfo.lessonTitle}` : generalInfo.lessonTitle)}
+                </div>
+                ${generalInfo.subTopic ? `<div style="font-weight: bold; font-family: 'Khmer OS Siemreap', 'Siemreap', sans-serif; font-size: 9.5pt; color: #0369a1; margin-top: 2pt;">${escapeHtml(generalInfo.subTopic)}</div>` : ''}
+                <div style="font-size: 8.5pt; color: #475569; margin-top: 3pt;">
+                  (វិធីសាស្ត្រ៖ ${escapeHtml(generalInfo.methodology)} | យុទ្ធវិធី៖ ${escapeHtml(generalInfo.strategy)})
                 </div>
                 ${renderVisualWord(steps.step3ImageUrl, steps.step3ImageCaption)}
                 ${step3ExercisesWord}
@@ -1333,6 +1689,14 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             <tr style="background-color: #fbf8ff; page-break-inside: avoid;">
               <td style="width: 33%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 ${formatMathWord(steps.step4.teacherActivity)}
+                ${steps.step4.exercises && steps.step4.exercises.length > 0 ? `
+                  <div style="margin-top: 6pt; padding: 4pt; background-color: #fefce8; border: 1pt solid #fef08a;">
+                    <strong style="color: #854d0e; font-size: 9pt;">✏️ ប្រធានលំហាត់ពង្រឹងចំណេះដឹង (គ្រូដាក់) ៖</strong>
+                    <ul style="margin-top: 2pt; margin-left: 14pt; font-size: 9pt;">
+                      ${steps.step4.exercises.map(ex => `<li>${formatMathWord(ex.split('\n')[0] || ex)}</li>`).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
               </td>
               <td style="width: 34%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 <div style="font-weight: bold; color: #581c87; border-bottom: 1pt solid #e9d5ff; padding-bottom: 2pt; margin-bottom: 3pt;">
@@ -1344,6 +1708,18 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
               </td>
               <td style="width: 33%; border: 1pt solid #000000; padding: 4pt 5pt; vertical-align: top;">
                 ${formatMathWord(steps.step4.studentActivity)}
+                ${steps.step4.exercises && steps.step4.exercises.length > 0 ? `
+                  <div style="margin-top: 6pt; padding: 4pt; background-color: #f0fdf4; border: 1pt solid #86efac;">
+                    <strong style="color: #166534; font-size: 9pt;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត ៖</strong>
+                    <ul style="margin-top: 2pt; margin-left: 14pt; font-size: 9pt; color: #15803d;">
+                      ${steps.step4.exercises.map(ex => {
+                        const lines = ex.split('\n');
+                        const sol = lines.slice(1).join(' ') || lines[0];
+                        return `<li>${formatMathWord(sol)}</li>`;
+                      }).join('')}
+                    </ul>
+                  </div>
+                ` : ''}
               </td>
             </tr>
 
