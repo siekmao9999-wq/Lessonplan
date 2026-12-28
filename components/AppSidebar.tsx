@@ -48,6 +48,7 @@ import {
   LevelGroupId,
   toKhmerNum,
 } from '@/components/SchoolDashboardView';
+import { FirebaseAuthPanel } from '@/components/FirebaseAuthPanel';
 
 interface AppSidebarProps {
   currentPlan: LessonPlanData;
@@ -1209,6 +1210,8 @@ export function AppSidebar({
             )}
           </div>
         </nav>
+
+        <FirebaseAuthPanel />
 
         {/* Pinned Compact Footer Utility Bar */}
         <div className="px-3 py-2.5 border-t border-slate-800/90 shrink-0 bg-slate-950 grid grid-cols-2 gap-2">
