@@ -32,6 +32,9 @@ import {
   getLessonsForGradeAndSubject,
   getDetailedSubTopicsForLesson,
   CurriculumLesson,
+  SUBTOPIC_SEPARATOR,
+  MAX_SUBTOPICS_PER_SESSION,
+  parseSelectedSubTopics,
 } from '@/lib/curriculum';
 import { LessonPlanData, LessonGeneralInfo } from '@/types/lesson-plan';
 
@@ -81,6 +84,7 @@ export function Curriculum5StepSelector({
   const [selectedChapter, setSelectedChapter] = useState<string>(initChapter);
   const [selectedLesson, setSelectedLesson] = useState<CurriculumLesson | null>(initLesson);
   const [selectedSubTopic, setSelectedSubTopic] = useState<string>(initSubTopic);
+  const [subTopicHint, setSubTopicHint] = useState<string | null>(null);
   const [activeStepTab, setActiveStepTab] = useState<number>(1);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [showFilePreview, setShowFilePreview] = useState<boolean>(false);
@@ -164,15 +168,54 @@ export function Curriculum5StepSelector({
     return getDetailedSubTopicsForLesson(selectedLesson, selectedLesson?.lessonTitle, selectedGrade, selectedSubject);
   }, [selectedLesson, selectedGrade, selectedSubject]);
 
+  const selectedSubTopicsList = useMemo(
+    () => parseSelectedSubTopics(selectedSubTopic),
+    [selectedSubTopic]
+  );
+
   const handleSelectLesson = (l: CurriculumLesson) => {
     setSelectedLesson(l);
+    setSubTopicHint(null);
     const subTopics = getDetailedSubTopicsForLesson(l, l.lessonTitle, selectedGrade, selectedSubject);
     setSelectedSubTopic(subTopics[0] || l.subTopicsList?.[0] || l.subTopic || '');
     setActiveStepTab(5);
   };
 
+  const handleSelectSubTopicCount = (count: 1 | 2) => {
+    setSubTopicHint(null);
+    if (selectedSubTopicsList.length > count) {
+      setSelectedSubTopic(selectedSubTopicsList.slice(0, count).join(SUBTOPIC_SEPARATOR));
+      return;
+    }
+    if (selectedSubTopicsList.length < count && detailedSubTopics.length > 0) {
+      const first = selectedSubTopicsList[0];
+      const startIdx = first ? Math.max(0, detailedSubTopics.indexOf(first)) : 0;
+      const merged = first ? [first] : [];
+      for (let i = startIdx; i < detailedSubTopics.length && merged.length < count; i++) {
+        if (!merged.includes(detailedSubTopics[i])) merged.push(detailedSubTopics[i]);
+      }
+      for (let i = 0; i < detailedSubTopics.length && merged.length < count; i++) {
+        if (!merged.includes(detailedSubTopics[i])) merged.push(detailedSubTopics[i]);
+      }
+      setSelectedSubTopic(merged.join(SUBTOPIC_SEPARATOR));
+    }
+  };
+
   const handleSelectSubTopic = (sub: string) => {
-    setSelectedSubTopic(sub);
+    setSubTopicHint(null);
+    const idx = selectedSubTopicsList.indexOf(sub);
+    if (idx !== -1) {
+      if (selectedSubTopicsList.length <= 1) return;
+      setSelectedSubTopic(
+        selectedSubTopicsList.filter((item) => item !== sub).join(SUBTOPIC_SEPARATOR)
+      );
+      return;
+    }
+    if (selectedSubTopicsList.length >= MAX_SUBTOPICS_PER_SESSION) {
+      setSubTopicHint('ជ្រើសបានអតិបរមា ២ ចំណុច (ម្ដង ១ ចំណុច ឬ ២ ចំណុច) — សូមដក ១ ចំណុចចេញមុន');
+      return;
+    }
+    setSelectedSubTopic([...selectedSubTopicsList, sub].join(SUBTOPIC_SEPARATOR));
   };
 
   const handleApply = (autoGenerateAI: boolean = false) => {
@@ -624,19 +667,56 @@ export function Curriculum5StepSelector({
 
             {/* List of sub-topics */}
             <div className="space-y-2 mb-4">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-bold text-slate-700">
-                  ជ្រើសរើសចំណុចរងលម្អិត ({detailedSubTopics.length} ចំណុច) ៖
+                  ជ្រើសរើសចំណុចរងលម្អិត (ម្ដង ១ ឬ ២ ចំណុច — បានជ្រើស {Math.min(selectedSubTopicsList.length, 2)}/2) ៖
                 </span>
-                <span className="text-[11px] text-sky-700 font-medium">
-                  អាចចុចរើស ឬ វាយកែប្រែក្នុងប្រអប់ខាងក្រោម
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSubTopicCount(1)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition cursor-pointer ${
+                      selectedSubTopicsList.length <= 1
+                        ? 'bg-sky-600 text-white border-sky-700'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+                    }`}
+                  >
+                    ១ ចំណុច
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectSubTopicCount(2)}
+                    className={`px-2 py-0.5 rounded-md text-[11px] font-bold border transition cursor-pointer ${
+                      selectedSubTopicsList.length >= 2
+                        ? 'bg-sky-600 text-white border-sky-700'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-sky-50'
+                    }`}
+                  >
+                    ២ ចំណុច
+                  </button>
+                </div>
               </div>
+
+              {subTopicHint && (
+                <div className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center justify-between">
+                  <span>{subTopicHint}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSubTopicHint(null)}
+                    className="text-amber-600 hover:text-amber-900 cursor-pointer"
+                    aria-label="បិទ"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               {detailedSubTopics.length > 0 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {detailedSubTopics.map((st, idx) => {
-                    const isSelected = selectedSubTopic === st;
+                    const selectedOrder = selectedSubTopicsList.indexOf(st);
+                    const isSelected = selectedOrder !== -1;
+                    const isAtCap = !isSelected && selectedSubTopicsList.length >= MAX_SUBTOPICS_PER_SESSION;
                     return (
                       <button
                         key={idx}
@@ -645,6 +725,8 @@ export function Curriculum5StepSelector({
                         className={`w-full p-2.5 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
                           isSelected
                             ? 'bg-sky-600 text-white border-sky-700 shadow-xs ring-2 ring-sky-300'
+                            : isAtCap
+                            ? 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800'
                             : 'bg-white text-slate-800 hover:bg-sky-50 border-slate-200'
                         }`}
                       >
@@ -654,7 +736,7 @@ export function Curriculum5StepSelector({
                               isSelected ? 'bg-white text-sky-700' : 'bg-slate-100 text-slate-700'
                             }`}
                           >
-                            {idx + 1}
+                            {isSelected ? selectedOrder + 1 : idx + 1}
                           </span>
                           <span className="text-xs font-semibold leading-relaxed line-clamp-2">{st}</span>
                         </div>
@@ -674,7 +756,10 @@ export function Curriculum5StepSelector({
                 <input
                   type="text"
                   value={selectedSubTopic}
-                  onChange={(e) => setSelectedSubTopic(e.target.value)}
+                  onChange={(e) => {
+                    setSubTopicHint(null);
+                    setSelectedSubTopic(e.target.value);
+                  }}
                   className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 font-medium bg-white"
                   placeholder="វាយបញ្ចូល ឬកែប្រែខ្លឹមសាររង..."
                 />

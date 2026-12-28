@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import katex from 'katex';
+import { repairBrokenMultilineMath } from '@/lib/exam-math-verifier';
 
 interface MathTextProps {
   text: string;
@@ -13,21 +14,6 @@ interface MathTextProps {
  * Normalizes plain Cambodian curriculum math formulas into LaTeX so KaTeX can render them.
  * Converts common symbols: ×, ÷, ±, √, ², ³, Δ, π, etc.
  */
-function repairBrokenMultilineMath(text: string): string {
-  if (!text || !text.includes('$') || !text.includes('\n')) return text;
-  return text.replace(/(?<!\$)\$(?!\$)([^$\u1780-\u17FF]+?)\$(?!\$)/g, (full, inner: string) => {
-    if (!inner.includes('\n')) return full;
-    const fixed = inner
-      .replace(
-        /([0-9a-zA-Z\)\]\}\|])[\t ]*\n+[\t ]*(?=(?:[0-9a-zA-Z\(\[\-\+]|\\(?:frac|dfrac|sqrt|sin|cos|tan|ln|log|lim|int|sum|vec|left|pi|Delta)))/g,
-        '$1 = '
-      )
-      .replace(/\s*\n+\s*/g, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-    return `$${fixed}$`;
-  });
-}
 
 function normalizeEscapedNewlines(raw: string): string {
   if (!raw) return '';

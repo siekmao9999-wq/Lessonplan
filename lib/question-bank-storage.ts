@@ -21,6 +21,7 @@ import {
   ShadingType,
 } from 'docx';
 import { textToParagraphChildren } from './export-docx';
+import { applyNoProofToDocx, buildNoProofStyles } from './docx-proofing';
 
 const STORAGE_KEY_QUESTIONS = 'khmer_lesson_question_bank_v1';
 const STORAGE_KEY_EXAMS = 'khmer_lesson_exam_papers_v1';
@@ -983,30 +984,36 @@ export async function generateExamPaperDocxBlob(
     });
   }
 
-  // Construct Document
-  const doc = new Document({
-    sections: [
-      {
-        properties: {
-          page: {
-            margin: {
-              top: 1000,
-              bottom: 1000,
-              left: 1200,
-              right: 1200,
+  // Construct Document with Word proofing suppression across every run/page
+  const doc = applyNoProofToDocx(
+    new Document({
+      styles: buildNoProofStyles({
+        font: FONT_KHMER,
+        size: 20,
+      }),
+      sections: [
+        {
+          properties: {
+            page: {
+              margin: {
+                top: 1000,
+                bottom: 1000,
+                left: 1200,
+                right: 1200,
+              },
             },
           },
+          children: [
+            ...headerParagraphs,
+            studentInfoTable,
+            instructionParagraph,
+            ...questionParagraphs,
+            ...answerKeyParagraphs,
+          ],
         },
-        children: [
-          ...headerParagraphs,
-          studentInfoTable,
-          instructionParagraph,
-          ...questionParagraphs,
-          ...answerKeyParagraphs,
-        ],
-      },
-    ],
-  });
+      ],
+    })
+  );
 
   return await Packer.toBlob(doc);
 }

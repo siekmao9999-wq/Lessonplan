@@ -238,11 +238,11 @@ export function generatePedagogicalFallbackPlan(
       teacherName: teacherInfoInput?.teacherName || 'លោកគ្រូ/អ្នកគ្រូ',
       phoneNumber: teacherInfoInput?.phoneNumber || '012 345 678',
       schoolName: schoolName,
-      headOfTechnicalTeam: teacherInfoInput?.headOfTechnicalTeam || 'ប្រធានក្រុមបច្ចេកទេស',
-      principalName: teacherInfoInput?.principalName || 'នាយកសាលា',
-      date:
-        teacherInfoInput?.date ||
-        `ថ្ងៃទី ${new Date().getDate()} ខែ ${new Date().getMonth() + 1} ឆ្នាំ ${new Date().getFullYear()}`,
+      headOfTechnicalTeam: teacherInfoInput?.headOfTechnicalTeam || 'គ្រូប្រឹក្សាគរុកោសល្យ',
+      principalName: teacherInfoInput?.principalName || 'នាយកវិទ្យាល័យ',
+      lunarDateKhmer:
+        teacherInfoInput?.lunarDateKhmer || 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០',
+      date: teacherInfoInput?.date || 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦',
     },
     generalInfo: {
       subject,

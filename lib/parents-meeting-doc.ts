@@ -1,5 +1,6 @@
 import { ParentsMeetingData } from './parents-meeting-types';
 import { toKhmerNum } from '@/components/SchoolDashboardView';
+import { WORD_HTML_NO_PROOF_CSS, WORD_HTML_PROOFING_XML } from './docx-proofing';
 
 export function generateParentsMeetingPlainText(data: ParentsMeetingData): string {
   let text = `ព្រះរាជាណាចក្រកម្ពុជា\nជាតិ សាសនា ព្រះមហាក្សត្រ\n\n${data.schoolName}\n\n`;
@@ -71,7 +72,9 @@ export function generateParentsMeetingWordHtml(data: ParentsMeetingData): string
     <head>
       <meta charset='utf-8'>
       <title>${data.docTitle} - ${data.schoolName}</title>
+      ${WORD_HTML_PROOFING_XML}
       <style>
+        ${WORD_HTML_NO_PROOF_CSS}
         body { font-family: 'Khmer OS Siemreap', 'Kantumruy Pro', sans-serif; font-size: 11pt; line-height: 1.6; }
         .header-moul { font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; text-align: center; }
         .title { font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 13pt; text-align: center; margin: 15px 0; }

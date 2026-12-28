@@ -33,10 +33,13 @@ import {
   Atom,
   Globe2,
   ArrowLeft,
+  Folder,
   Search,
 } from 'lucide-react';
 import { COMPREHENSIVE_PRESETS } from '@/lib/presets';
 import { PRIMARY_GRADES, LOWER_SECONDARY_GRADES } from '@/lib/curriculum';
+import { MOEYS_GRADE_RESOURCES } from '@/lib/grade-resources';
+import { DEFAULT_WORKSPACE_FOLDERS } from '@/lib/workspace-folders';
 import { LessonPlanData } from '@/types/lesson-plan';
 import { UserProfile, ManagedLessonPlanRecord } from '@/types/auth';
 import { MeetingMinutesModal, MeetingType } from '@/components/MeetingMinutesModal';
@@ -163,7 +166,6 @@ export function SchoolDashboardView({
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string | null>(null);
 
   // Hovered Chart elements
-  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
   const [hoveredPieIndex, setHoveredPieIndex] = useState<number | null>(null);
 
   // Refresh feedback animation
@@ -287,16 +289,72 @@ export function SchoolDashboardView({
     },
   ], []);
 
-  // Daily teaching load data (Monday to Saturday)
-  const dailyLoads = [
-    { day: 'ចន្ទ', hours: 32, label: 'ចន្ទ' },
-    { day: 'អង្គារ', hours: 32, label: 'អង្គារ' },
-    { day: 'ពុធ', hours: 32, label: 'ពុធ' },
-    { day: 'ព្រហស្បតិ៍', hours: 32, label: 'ព្រហស្បតិ៍' },
-    { day: 'សុក្រ', hours: 32, label: 'សុក្រ' },
-    { day: 'សៅរ៍', hours: 16, label: 'សៅរ៍' },
-  ];
-  const maxDayHours = 60;
+  // Deduplicated document/file counts per grade (Grades 1–12) from official repository & default workspace folders
+  const gradeDocumentSummary = useMemo(() => {
+    const ALL_12_GRADES = [
+      'ថ្នាក់ទី១',
+      'ថ្នាក់ទី២',
+      'ថ្នាក់ទី៣',
+      'ថ្នាក់ទី៤',
+      'ថ្នាក់ទី៥',
+      'ថ្នាក់ទី៦',
+      'ថ្នាក់ទី៧',
+      'ថ្នាក់ទី៨',
+      'ថ្នាក់ទី៩',
+      'ថ្នាក់ទី១០',
+      'ថ្នាក់ទី១១',
+      'ថ្នាក់ទី១២',
+    ];
+
+    const byGrade: Record<string, { fileCount: number; pdfCount: number }> = {};
+    for (const g of ALL_12_GRADES) {
+      byGrade[g] = { fileCount: 0, pdfCount: 0 };
+    }
+
+    const seenKeys = new Map<string, Set<string>>();
+    const addEntry = (targetGrade: string, key: string, isPdf: boolean) => {
+      if (!byGrade[targetGrade]) return;
+      if (!seenKeys.has(targetGrade)) seenKeys.set(targetGrade, new Set());
+      const bucket = seenKeys.get(targetGrade)!;
+      if (bucket.has(key)) return;
+      bucket.add(key);
+      byGrade[targetGrade].fileCount += 1;
+      if (isPdf) byGrade[targetGrade].pdfCount += 1;
+    };
+
+    const normalizeGrade = (raw: string): string | null => {
+      if (raw.startsWith('ថ្នាក់ទី១២')) return 'ថ្នាក់ទី១២';
+      if (raw.startsWith('ថ្នាក់ទី១១')) return 'ថ្នាក់ទី១១';
+      if (ALL_12_GRADES.includes(raw)) return raw;
+      return null;
+    };
+
+    for (const res of MOEYS_GRADE_RESOURCES) {
+      const g = normalizeGrade(res.grade);
+      if (!g) continue;
+      const key = res.fileUrl || res.title;
+      addEntry(g, key, res.fileType === 'pdf');
+    }
+
+    for (const folder of DEFAULT_WORKSPACE_FOLDERS) {
+      for (const file of folder.files) {
+        const g = file.grade ? normalizeGrade(file.grade) : null;
+        if (!g) continue;
+        const key = file.fileUrl || file.title;
+        addEntry(g, key, file.fileType === 'pdf');
+      }
+    }
+
+    const totalFiles = ALL_12_GRADES.reduce((sum, g) => sum + byGrade[g].fileCount, 0);
+    const totalPdfs = ALL_12_GRADES.reduce((sum, g) => sum + byGrade[g].pdfCount, 0);
+
+    return {
+      byGrade,
+      totalFiles,
+      totalPdfs,
+      sharedGuideCount: MOEYS_GRADE_RESOURCES.filter((r) => r.grade === 'គ្រប់កម្រិតថ្នាក់').length,
+    };
+  }, []);
 
   // Subjects Proportion Data
   const subjectDistribution = [
@@ -1182,108 +1240,181 @@ export function SchoolDashboardView({
 
         {/* 5. VISUAL ANALYTICS SECTION (Two High-Fidelity Charts) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* CHART 1 (LEFT ~7 COLS): បន្ទុកម៉ោងបង្រៀនប្រចាំថ្ងៃ (ចន្ទ - សៅរ៍) */}
-          <div className="lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-            {/* Header */}
-            <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-xs" />
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                    បន្ទុកម៉ោងបង្រៀនប្រចាំថ្ងៃ (ចន្ទ - សៅរ៍)
-                  </h3>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  ចំនួនម៉ោងបង្រៀនសរុបគ្រប់ថ្នាក់រៀនតាមថ្ងៃនីមួយៗក្នុងសប្តាហ៍
-                </p>
-              </div>
-
-              {/* Mint Total Badge */}
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
-                ១៧៦ ម៉ោងសរុប
-              </span>
-            </div>
-
-            {/* Bar Chart Area */}
-            <div className="pt-6 pb-2">
-              <div className="relative h-60 w-full flex items-end">
-                {/* Horizontal Guide Lines */}
-                <div className="absolute inset-0 flex flex-col justify-between pointer-events-none text-[10px] text-slate-400 font-medium">
-                  <div className="border-b border-dashed border-slate-200 dark:border-slate-800 flex justify-between pb-0.5">
-                    <span>៦០</span>
+          {/* LEFT ~7 COLS: ឯកសារតាមកម្រិតថ្នាក់ (ថ្នាក់ទី១ – ទី១២) */}
+          <div className="lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col justify-between">
+            <div>
+              {/* Header */}
+              <div className="flex items-start justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 shadow-xs" />
+                    <h3 className="font-bold text-sm sm:text-base text-slate-900 dark:text-white">
+                      ឯកសារតាមកម្រិតថ្នាក់ (ទី១ – ទី១២)
+                    </h3>
                   </div>
-                  <div className="border-b border-dashed border-slate-200 dark:border-slate-800 flex justify-between pb-0.5">
-                    <span>៤៥</span>
-                  </div>
-                  <div className="border-b border-dashed border-slate-200 dark:border-slate-800 flex justify-between pb-0.5">
-                    <span>៣០</span>
-                  </div>
-                  <div className="border-b border-dashed border-slate-200 dark:border-slate-800 flex justify-between pb-0.5">
-                    <span>១៥</span>
-                  </div>
-                  <div className="border-b border-slate-200 dark:border-slate-800 flex justify-between pb-0.5">
-                    <span>០</span>
-                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    ចុចលើថតកម្រិតថ្នាក់ណាមួយដើម្បីបើកមើលសៀវភៅពុម្ព ឯកសារ PDF និងកិច្ចតែងការ
+                  </p>
                 </div>
 
-                {/* Bars Container */}
-                <div className="w-full pl-6 grid grid-cols-6 gap-2 sm:gap-4 h-full items-end z-10">
-                  {dailyLoads.map((d, index) => {
-                    const heightPercent = (d.hours / maxDayHours) * 100;
-                    const isHovered = hoveredBarIndex === index;
-                    return (
-                      <div
-                        key={d.day}
-                        onMouseEnter={() => setHoveredBarIndex(index)}
-                        onMouseLeave={() => setHoveredBarIndex(null)}
-                        className="flex flex-col items-center h-full justify-end group cursor-pointer"
-                      >
-                        {/* Number on Top of Bar */}
-                        <span
-                          className={`text-xs font-black mb-1.5 transition-transform duration-150 ${
-                            isHovered
-                              ? 'text-emerald-600 dark:text-emerald-400 scale-110'
-                              : 'text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          {toKhmerNum(d.hours)}
-                        </span>
-
-                        {/* Bar Body */}
-                        <div className="w-full max-w-[42px] bg-slate-100 dark:bg-slate-800 rounded-t-lg h-full flex items-end overflow-hidden">
-                          <div
-                            style={{ height: `${heightPercent}%` }}
-                            className={`w-full rounded-t-lg transition-all duration-300 ${
-                              isHovered
-                                ? 'bg-gradient-to-t from-emerald-600 to-teal-400 shadow-md shadow-emerald-500/30'
-                                : 'bg-gradient-to-t from-emerald-600 to-emerald-500'
-                            }`}
-                          />
-                        </div>
-
-                        {/* Day Label at Bottom */}
-                        <span
-                          className={`mt-2 text-xs font-bold transition-colors ${
-                            isHovered
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-slate-600 dark:text-slate-400'
-                          }`}
-                        >
-                          {d.label}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Chart Footer Indicator */}
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                <span>ម៉ោងសិក្សាពេញម៉ោង៖ ៧:០០ - ១១:១៥ & ១៣:៣០ - ១៦:៤៥</span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  ✓ ទៀងទាត់តាមកាលវិភាគ
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                  {toKhmerNum(gradeDocumentSummary.totalFiles)} ឯកសារ
                 </span>
               </div>
+
+              {/* Grouped Grade 1–12 Folders */}
+              <div className="pt-4 space-y-3.5">
+                {/* Primary (Grades 1–6) */}
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                      <BookOpen className="w-3.5 h-3.5" />
+                      បឋមសិក្សា (ថ្នាក់ទី១ – ទី៦)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenDocumentRepository?.('បឋមសិក្សា')}
+                      className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                    >
+                      បើកទាំង ៦ ថ្នាក់
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                    {PRIMARY_GRADES.map((grade, idx) => {
+                      const stats = gradeDocumentSummary.byGrade[grade] || { fileCount: 0, pdfCount: 0 };
+                      return (
+                        <button
+                          key={grade}
+                          type="button"
+                          onClick={() => onOpenDocumentRepository?.(grade)}
+                          className="group flex flex-col items-center justify-center p-2.5 rounded-xl border border-emerald-200/80 dark:border-emerald-900/60 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:border-emerald-400 dark:hover:border-emerald-600 hover:-translate-y-0.5 transition-all cursor-pointer text-center"
+                        >
+                          <Folder className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-1 group-hover:scale-110 transition-transform" />
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 leading-tight">
+                            ទី{toKhmerNum(idx + 1)}
+                          </span>
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            {stats.fileCount > 0 ? `${toKhmerNum(stats.fileCount)} ឯកសារ` : 'បញ្ចូលថ្មី'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Lower Secondary (Grades 7–9) */}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-2 text-[11px] font-bold text-sky-700 dark:text-sky-400">
+                    <School className="w-3.5 h-3.5" />
+                    អនុវិទ្យាល័យ (ថ្នាក់ទី៧ – ទី៩)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {LOWER_SECONDARY_GRADES.map((grade) => {
+                      const stats = gradeDocumentSummary.byGrade[grade] || { fileCount: 0, pdfCount: 0 };
+                      const subtitle =
+                        grade === 'ថ្នាក់ទី៧'
+                          ? 'សៀវភៅពុម្ព & កម្មវិធី NGS'
+                          : grade === 'ថ្នាក់ទី៩'
+                          ? 'ត្រៀមប្រឡងឌីប្លូម'
+                          : 'ឯកសារ & កិច្ចតែងការ';
+                      return (
+                        <button
+                          key={grade}
+                          type="button"
+                          onClick={() => onOpenDocumentRepository?.(grade)}
+                          className="group flex items-center justify-between gap-2 p-2.5 rounded-xl border border-sky-200/80 dark:border-sky-900/60 bg-sky-50/50 dark:bg-sky-950/20 hover:bg-sky-50 dark:hover:bg-sky-950/50 hover:border-sky-400 dark:hover:border-sky-600 transition-all cursor-pointer text-left"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-sky-500/15 dark:bg-sky-500/20 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                              <FolderOpen className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {grade}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                {subtitle}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-black text-sky-700 dark:text-sky-300">
+                              {toKhmerNum(stats.fileCount)}
+                            </div>
+                            <div className="text-[9px] font-semibold text-slate-400">
+                              {stats.pdfCount > 0 ? `${toKhmerNum(stats.pdfCount)} PDF` : 'ឯកសារ'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Upper Secondary (Grades 10–12) */}
+                <div>
+                  <div className="flex items-center gap-1.5 mb-2 text-[11px] font-bold text-purple-700 dark:text-purple-400">
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    វិទ្យាល័យ (ថ្នាក់ទី១០ – ទី១២)
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {(['ថ្នាក់ទី១០', 'ថ្នាក់ទី១១', 'ថ្នាក់ទី១២'] as const).map((grade) => {
+                      const stats = gradeDocumentSummary.byGrade[grade] || { fileCount: 0, pdfCount: 0 };
+                      const subtitle =
+                        grade === 'ថ្នាក់ទី១០'
+                          ? 'សៀវភៅពុម្ព & PDF រួម'
+                          : grade === 'ថ្នាក់ទី១១'
+                          ? 'វិទ្យាសាស្ត្រ & សង្គម'
+                          : 'បាក់ឌុប BacII (វិ./ស.)';
+                      return (
+                        <button
+                          key={grade}
+                          type="button"
+                          onClick={() => onOpenDocumentRepository?.(grade)}
+                          className="group flex items-center justify-between gap-2 p-2.5 rounded-xl border border-purple-200/80 dark:border-purple-900/60 bg-purple-50/50 dark:bg-purple-950/20 hover:bg-purple-50 dark:hover:bg-purple-950/50 hover:border-purple-400 dark:hover:border-purple-600 transition-all cursor-pointer text-left"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-purple-500/15 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
+                              <FolderOpen className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                {grade}
+                              </div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                                {subtitle}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-black text-purple-700 dark:text-purple-300">
+                              {toKhmerNum(stats.fileCount)}
+                            </div>
+                            <div className="text-[9px] font-semibold text-slate-400">
+                              {stats.pdfCount > 0 ? `${toKhmerNum(stats.pdfCount)} PDF` : 'ឯកសារ'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>
+                សៀវភៅណែនាំគ្រូរួម៖ <strong className="text-slate-700 dark:text-slate-200">{toKhmerNum(gradeDocumentSummary.sharedGuideCount)}</strong> ឯកសារ • PDF សរុប៖ <strong className="text-slate-700 dark:text-slate-200">{toKhmerNum(gradeDocumentSummary.totalPdfs)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => onOpenDocumentRepository?.('all')}
+                className="inline-flex items-center gap-1 font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 cursor-pointer"
+              >
+                បើកឃ្លាំងឯកសារទាំងអស់
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
 

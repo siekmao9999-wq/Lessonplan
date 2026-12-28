@@ -124,15 +124,23 @@ export function GradeDocumentRepositoryModal({
   // Grade filter categories
   const gradeFilters = [
     { id: 'all', label: 'ទាំងអស់ (គ្រប់កម្រិត)' },
-    { id: 'បឋមសិក្សា', label: '🎒 បឋមសិក្សា (ថ្នាក់ទី១-៦)' },
+    { id: 'បឋមសិក្សា', label: '🎒 បឋមសិក្សា (ទី១–៦)' },
+    { id: 'ថ្នាក់ទី១', label: 'ទី១' },
+    { id: 'ថ្នាក់ទី២', label: 'ទី២' },
+    { id: 'ថ្នាក់ទី៣', label: 'ទី៣' },
+    { id: 'ថ្នាក់ទី៤', label: 'ទី៤' },
+    { id: 'ថ្នាក់ទី៥', label: 'ទី៥' },
+    { id: 'ថ្នាក់ទី៦', label: 'ទី៦' },
     { id: 'ថ្នាក់ទី៧', label: 'ថ្នាក់ទី ៧' },
     { id: 'ថ្នាក់ទី៨', label: 'ថ្នាក់ទី ៨' },
     { id: 'ថ្នាក់ទី៩', label: 'ថ្នាក់ទី ៩ (ឌីប្លូម)' },
     { id: 'ថ្នាក់ទី១០', label: 'ថ្នាក់ទី ១០ (NGS)' },
-    { id: 'ថ្នាក់ទី១១ វិទ្យាសាស្ត្រ', label: 'ថ្នាក់ទី ១១ វិទ្យាសាស្ត្រ' },
-    { id: 'ថ្នាក់ទី១១ សង្គម', label: 'ថ្នាក់ទី ១១ សង្គម' },
-    { id: 'ថ្នាក់ទី១២ វិទ្យាសាស្ត្រ', label: 'ថ្នាក់ទី ១២ វិទ្យាសាស្ត្រ (BacII)' },
-    { id: 'ថ្នាក់ទី១២ សង្គម', label: 'ថ្នាក់ទី ១២ សង្គម (BacII)' },
+    { id: 'ថ្នាក់ទី១១', label: 'ថ្នាក់ទី ១១ (ទាំងអស់)' },
+    { id: 'ថ្នាក់ទី១១ វិទ្យាសាស្ត្រ', label: 'ទី១១ វិទ្យាសាស្ត្រ' },
+    { id: 'ថ្នាក់ទី១១ សង្គម', label: 'ទី១១ សង្គម' },
+    { id: 'ថ្នាក់ទី១២', label: 'ថ្នាក់ទី ១២ (BacII)' },
+    { id: 'ថ្នាក់ទី១២ វិទ្យាសាស្ត្រ', label: 'ទី១២ វិទ្យាសាស្ត្រ' },
+    { id: 'ថ្នាក់ទី១២ សង្គម', label: 'ទី១២ សង្គម' },
     { id: 'គ្រប់កម្រិតថ្នាក់', label: 'សៀវភៅណែនាំគ្រូ (Pedagogy)' },
   ];
 
@@ -170,14 +178,20 @@ export function GradeDocumentRepositoryModal({
       } else if (selectedGrade === 'បឋមសិក្សា') {
         matchGrade =
           res.grade.includes('បឋម') ||
-          res.grade.includes('ថ្នាក់ទី១') ||
-          res.grade.includes('ថ្នាក់ទី២') ||
-          res.grade.includes('ថ្នាក់ទី៣') ||
-          res.grade.includes('ថ្នាក់ទី៤') ||
-          res.grade.includes('ថ្នាក់ទី៥') ||
-          res.grade.includes('ថ្នាក់ទី៦');
+          [
+            'ថ្នាក់ទី១',
+            'ថ្នាក់ទី២',
+            'ថ្នាក់ទី៣',
+            'ថ្នាក់ទី៤',
+            'ថ្នាក់ទី៥',
+            'ថ្នាក់ទី៦',
+          ].includes(res.grade);
+      } else if (selectedGrade === 'ថ្នាក់ទី១១' || selectedGrade === 'ថ្នាក់ទី១២') {
+        matchGrade = res.grade === selectedGrade || res.grade.startsWith(`${selectedGrade} `);
       } else {
-        matchGrade = res.grade === selectedGrade || (selectedGrade === 'គ្រប់កម្រិតថ្នាក់' && res.grade === 'គ្រប់កម្រិតថ្នាក់');
+        matchGrade =
+          res.grade === selectedGrade ||
+          (selectedGrade === 'គ្រប់កម្រិតថ្នាក់' && res.grade === 'គ្រប់កម្រិតថ្នាក់');
       }
 
       const matchType = selectedType === 'all' || res.type === selectedType;
@@ -240,7 +254,20 @@ export function GradeDocumentRepositoryModal({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleApplyPreset = (samplePlanId: string) => {
+  const handleApplyPreset = async (samplePlanId: string) => {
+    if (samplePlanId.startsWith('wf-lp-json-')) {
+      try {
+        const raw = await getFileFromIndexedDB(samplePlanId);
+        if (raw && onApplyPreset) {
+          const parsed = JSON.parse(raw) as LessonPlanData;
+          onApplyPreset(parsed);
+          onClose();
+          return;
+        }
+      } catch {
+        // fallback below
+      }
+    }
     const found =
       COMPREHENSIVE_PRESETS.find((p) => p.id === samplePlanId) ||
       ALL_MATH_PRESETS.find((p) => p.id === samplePlanId);
@@ -826,7 +853,7 @@ export function GradeDocumentRepositoryModal({
                       )}
 
                       {/* Button: Write Plan from this document */}
-                      {onWritePlanFromDocument && (
+                      {onWritePlanFromDocument && !res.samplePlanId?.startsWith('wf-lp-json-') && (
                         <button
                           type="button"
                           onClick={() => onWritePlanFromDocument(res)}
@@ -838,13 +865,13 @@ export function GradeDocumentRepositoryModal({
                         </button>
                       )}
 
-                      {/* If Sample Plan: Direct 1-Click Load into Lesson Planner */}
-                      {hasPreset && !onWritePlanFromDocument && (
+                      {/* If Sample Plan or Saved Lesson Plan: Direct 1-Click Load into Lesson Planner */}
+                      {hasPreset && (!onWritePlanFromDocument || res.samplePlanId?.startsWith('wf-lp-json-')) && (
                         <button
                           type="button"
                           onClick={() => handleApplyPreset(res.samplePlanId!)}
-                          className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer"
-                          title="ផ្ទុកកិច្ចតែងការគំរូនេះចូលទៅក្នុងទម្រង់កែសម្រួលភ្លាមៗ"
+                          className="inline-flex items-center gap-1 px-3 py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer"
+                          title="ផ្ទុកកិច្ចតែងការនេះចូលទៅក្នុងទម្រង់កែសម្រួលភ្លាមៗ"
                         >
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>ផ្ទុកកិច្ចតែងការ &rarr;</span>

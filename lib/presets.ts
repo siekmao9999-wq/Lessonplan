@@ -610,10 +610,10 @@ export const SKUN_NGS_MATH_7_SIEKMAO_PRESET: LessonPlanData = {
     phoneNumber: '',
     schoolName: 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (NGS)',
     schoolLogoUrl: '/assets/aistudio/skun_school_logo.png',
-    headOfTechnicalTeam: 'ប្រធានក្រុមបច្ចេកទេស',
+    headOfTechnicalTeam: 'គ្រូប្រឹក្សាគរុកោសល្យ',
     principalName: 'ទូច ឃីម',
-    date: 'ត្រូវនឹងថ្ងៃទី០៤ ខែវិច្ឆិកា ឆ្នាំ២០២៦',
-    lunarDateKhmer: 'ធ្វើនៅថ្ងៃពុធ ៩រោច ខែអស្សុជ ឆ្នាំមមី ពុទ្ធស័ករាជ ២៥៧០',
+    date: 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦',
+    lunarDateKhmer: 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០',
   },
   generalInfo: {
     subject: 'គណិតវិទ្យា (នព្វន្ត)',

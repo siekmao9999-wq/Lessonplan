@@ -274,6 +274,7 @@ export function QuestionItemEditorModal({
                   >
                     <option value="essay">សរសេរ (Essay)</option>
                     <option value="mcq">ពហុជ្រើសរើស (MCQ)</option>
+                    <option value="fill_blank">បំពេញចន្លោះ (Fill-in-the-blank)</option>
                   </select>
                 </div>
                 <div>

@@ -42,6 +42,106 @@ function stripDollars(s: string): string {
   return s.replace(/^\$+|\$+$/g, '').trim();
 }
 
+function hasKhmerChars(s: string): boolean {
+  return /[\u1780-\u17FF]/.test(s);
+}
+
+function hasBalancedDollars(s: string): boolean {
+  const count = (s.match(/(?<!\\)\$/g) || []).length;
+  return count % 2 === 0;
+}
+
+function isPureSingleMathExpr(s: string): boolean {
+  const trimmed = s.trim();
+  if (!trimmed || hasKhmerChars(trimmed)) return false;
+  const inner = stripDollars(trimmed);
+  return !inner.includes('$');
+}
+
+function formatMistakeStepResult(ans: string): string {
+  if (isPureSingleMathExpr(ans)) {
+    return `លទ្ធផលគណនាច្រឡំ $= ${stripDollars(ans)}$`;
+  }
+  return `លទ្ធផលគណនាច្រឡំ ៖ ${ans}`;
+}
+
+function formatReducedFractionInner(num: number, den: number): string {
+  if (den === 0) return `${num}`;
+  let n = Math.round(num);
+  let d = Math.round(den);
+  if (d < 0) {
+    n = -n;
+    d = -d;
+  }
+  if (n === 0) return '0';
+  const g = gcd(n, d);
+  n /= g;
+  d /= g;
+  if (d === 1) return `${n}`;
+  return n < 0 ? `-\\frac{${Math.abs(n)}}{${d}}` : `\\frac{${n}}{${d}}`;
+}
+
+function replaceLatexFractionInSpans(
+  source: string,
+  targetNum: string,
+  targetDen: string,
+  replacementInner: string
+): string {
+  const pat = new RegExp(`\\\\d?frac\\{\\s*${targetNum}\\s*\\}\\{\\s*${targetDen}\\s*\\}`, 'g');
+  return source.replace(/\$([^$\n]+)\$/g, (_, mathBody: string) => {
+    const updated = mathBody.replace(pat, replacementInner);
+    return `$${updated}$`;
+  });
+}
+
+function flipFirstSignInMathSpans(source: string): string | null {
+  let changed = false;
+  const result = source.replace(/\$([^$\n]+)\$/g, (full, mathBody: string) => {
+    if (changed) return full;
+    // Flip "= -..." -> "= ..." cleanly (never "= +...")
+    if (/=\s*-\s*(?=\S)/.test(mathBody)) {
+      changed = true;
+      return `$${mathBody.replace(/=\s*-\s*/, '= ')}$`;
+    }
+    if (/=\s*\+\s*(?=\S)/.test(mathBody)) {
+      changed = true;
+      return `$${mathBody.replace(/=\s*\+\s*/, '= -')}$`;
+    }
+    if (mathBody.includes('+')) {
+      changed = true;
+      return `$${mathBody.replace('+', '-')}$`;
+    }
+    if (/^-/.test(mathBody.trim())) {
+      changed = true;
+      return `$${mathBody.trim().replace(/^-\s*/, '')}$`;
+    }
+    if (mathBody.includes('-')) {
+      changed = true;
+      return `$${mathBody.replace('-', '+')}$`;
+    }
+    return full;
+  });
+  return changed ? result : null;
+}
+
+function mutateFirstNumberInMathSpans(
+  source: string,
+  transform: (orig: number) => number | null
+): string | null {
+  let changed = false;
+  const result = source.replace(/\$([^$\n]+)\$/g, (full, mathBody: string) => {
+    if (changed) return full;
+    const match = mathBody.match(/\d+/);
+    if (!match) return full;
+    const orig = Number(match[0]);
+    const next = transform(orig);
+    if (next === null || next === orig) return full;
+    changed = true;
+    return `$${mathBody.replace(/\d+/, String(next))}$`;
+  });
+  return changed ? result : null;
+}
+
 function normalizeTextKey(s: string): string {
   return s
     .replace(/\$/g, '')
@@ -60,10 +160,17 @@ export function extractCoreAnswerValue(item: ExamQuestionItem): string {
   const raw = (item.finalAnswer || '').trim();
   if (!raw) return '$1$';
 
-  // 1. Prefer the first math expression in $...$ if present
-  const firstMath = raw.match(/\$([^$\n]+)\$/);
-  if (firstMath && firstMath[1].trim()) {
-    const inner = firstMath[1].trim();
+  // Count $...$ math spans and non-math Khmer text length
+  const mathSpans = Array.from(raw.matchAll(/\$([^$\n]+)\$/g)).map((m) => m[1].trim()).filter(Boolean);
+  const nonMathText = raw
+    .replace(/\$[^$\n]+\$/g, '')
+    .replace(/^(?:ដូចនេះ|ចម្លើយត្រឹមត្រូវគឺ|ចម្លើយគឺ|តម្លៃពិតគឺ)\s*/i, '')
+    .replace(/[។\.,\s]+/g, ' ')
+    .trim();
+
+  // 1. Single concise math expression (e.g. "ដូចនេះ $A = 2$ ។" or "តម្លៃពិតគឺ $\frac{5}{2}$")
+  if (mathSpans.length === 1 && nonMathText.length <= 28) {
+    const inner = mathSpans[0];
     const eqIdx = inner.lastIndexOf('=');
     if (eqIdx >= 0 && eqIdx < inner.length - 1) {
       const rhs = inner.slice(eqIdx + 1).trim();
@@ -72,16 +179,29 @@ export function extractCoreAnswerValue(item: ExamQuestionItem): string {
     return `$${inner}$`;
   }
 
-  // 2. Check for bare LaTeX fraction outside $...$
-  const bareFrac = raw.match(/(-?\\d?frac\{[^}]+\}\{[^}]+\})/);
-  if (bareFrac) {
-    return `$${bareFrac[1]}$`;
+  // Multi math spans with minimal prose (e.g. "$x = 1$ ឬ $x = 2$")
+  if (mathSpans.length >= 1 && nonMathText.length <= 12) {
+    const lastInner = mathSpans[mathSpans.length - 1];
+    const eqIdx = lastInner.lastIndexOf('=');
+    if (eqIdx >= 0 && eqIdx < lastInner.length - 1) {
+      const rhs = lastInner.slice(eqIdx + 1).trim();
+      if (rhs) return `$${rhs}$`;
+    }
+    return `$${lastInner}$`;
   }
 
-  // 3. Check for plain fraction like -5/2 or 3/4
-  const plainFrac = raw.match(/(?<![\d/])(-?\d+)\s*\/\s*(\d+)(?![\d/])/);
-  if (plainFrac) {
-    return formatFractionLatex(Number(plainFrac[1]), Number(plainFrac[2]));
+  // 2. Check for bare LaTeX fraction outside $...$
+  if (mathSpans.length === 0) {
+    const bareFrac = raw.match(/(-?\\d?frac\{[^}]+\}\{[^}]+\})/);
+    if (bareFrac) {
+      return `$${bareFrac[1]}$`;
+    }
+
+    // 3. Check for plain fraction like -5/2 or 3/4
+    const plainFrac = raw.match(/(?<![\d/])(-?\d+)\s*\/\s*(\d+)(?![\d/])/);
+    if (plainFrac) {
+      return formatFractionLatex(Number(plainFrac[1]), Number(plainFrac[2]));
+    }
   }
 
   // 4. Strip common Khmer prefixes/suffixes to get clean answer phrase
@@ -91,7 +211,7 @@ export function extractCoreAnswerValue(item: ExamQuestionItem): string {
     .replace(/[។\.]+$/, '')
     .trim();
 
-  if (stripped && stripped.length <= 70) {
+  if (stripped && stripped.length <= 95) {
     return stripped;
   }
 
@@ -99,7 +219,7 @@ export function extractCoreAnswerValue(item: ExamQuestionItem): string {
   const numMatch = raw.match(/-?\d+(?:\.\d+)?/);
   if (numMatch) return `$${numMatch[0]}$`;
 
-  return stripped.slice(0, 50) || '$1$';
+  return stripped.slice(0, 60) || '$1$';
 }
 
 interface MistakeCandidate {
@@ -431,86 +551,226 @@ function generateSymbolicMistakes(prompt: string, correctText: string): MistakeC
     ];
   }
 
-  // 7. General math expression with numbers/operators
-  const hasMath = /\$/.test(clean) || /[a-zA-Z\\^_=+\-*/()]/.test(clean);
-  if (hasMath) {
-    if (inner.includes('+')) {
-      const flipped = inner.replace('+', '-');
+  // 7. General math expression (handles BOTH pure math AND mixed Khmer + multiple $...$ spans safely)
+  const mathSpanMatches = Array.from(clean.matchAll(/\$([^$\n]+)\$/g)).map((m) => m[1]);
+  const isMixedWithDelimiters =
+    (hasKhmerChars(clean) && mathSpanMatches.length > 0) || mathSpanMatches.length >= 2;
+
+  if (isMixedWithDelimiters) {
+    // 7a. If math spans contain a fraction \frac{a}{b} (e.g. asymptotes y = \pm \frac{4}{3}x),
+    // generate mathematically accurate, consistently updated, simplified fraction distractors.
+    const fracMatch = mathSpanMatches.join(' ').match(/\\d?frac\{\s*(\d+)\s*\}\{\s*(\d+)\s*\}/);
+    if (fracMatch) {
+      const fNumStr = fracMatch[1];
+      const fDenStr = fracMatch[2];
+      const fNum = Number(fNumStr);
+      const fDen = Number(fDenStr);
+      const isAsymptoteOrConic = /អាស៊ីមតូត|អ៊ីពែបូល|អេលីប|ប៉ារ៉ាបូល/.test(`${prompt} ${clean}`);
+
+      if (fNum > 0 && fDen > 0) {
+        // Inverted ratio (b/a <-> a/b) — classic asymptote & slope mistake
+        if (fNum !== fDen) {
+          const invInner = formatReducedFractionInner(fDen, fNum);
+          const invAns = replaceLatexFractionInSpans(clean, fNumStr, fDenStr, invInner);
+          if (invAns !== clean && hasBalancedDollars(invAns)) {
+            candidates.push({
+              wrongAnswer: invAns,
+              wrongSteps: [
+                isAsymptoteOrConic
+                  ? 'ដាក់រូបមន្តសមីការអាស៊ីមតូតបញ្ច្រាសភាគយក និងភាគបែង ($y = \\pm \\frac{a}{b}x$ ជំនួសឱ្យ $\\pm \\frac{b}{a}x$) ៖'
+                  : 'ដាក់ភាគយក និងភាគបែងបញ្ច្រាសគ្នាក្នុងពេលគណនា ៖',
+                formatMistakeStepResult(invAns),
+              ],
+              misconception: isAsymptoteOrConic
+                ? 'សិស្សច្រឡំរូបមន្តអាស៊ីមតូតនៃអ៊ីពែបូល ដោយដាក់ភាគយក និងភាគបែងបញ្ច្រាសគ្នា ($\\frac{a}{b}$ ជំនួសឱ្យ $\\frac{b}{a}$) ។'
+                : 'សិស្សដាក់ភាគយក និងភាគបែងច្រឡាស់គ្នាក្នុងពេលអនុវត្តរូបមន្ត ។',
+            });
+          }
+        }
+
+        // Forgot to take square root (a^2 / b^2) — classic conic mistake
+        if (isAsymptoteOrConic && fNum !== fDen && fNum <= 9 && fDen <= 9) {
+          const sqInner = formatReducedFractionInner(fNum * fNum, fDen * fDen);
+          const sqAns = replaceLatexFractionInSpans(clean, fNumStr, fDenStr, sqInner);
+          if (sqAns !== clean && hasBalancedDollars(sqAns)) {
+            candidates.push({
+              wrongAnswer: sqAns,
+              wrongSteps: [
+                `យកតម្លៃ $a^2 = ${fDen * fDen}$ និង $b^2 = ${fNum * fNum}$ មកជំនួសផ្ទាល់ដោយភ្លេចបញ្ចេញឫសការេ ៖`,
+                formatMistakeStepResult(sqAns),
+              ],
+              misconception:
+                'សិស្សភ្លេចបញ្ចេញឫសការេដើម្បីរក $a$ និង $b$ ដោយយក $a^2, b^2$ មកជំនួសផ្ទាល់ក្នុងរូបមន្ត ។',
+            });
+          }
+        }
+
+        // Numerator +1 (simplified, skip unreduced/trivial n===d)
+        if (fNum + 1 !== fDen) {
+          const p1Inner = formatReducedFractionInner(fNum + 1, fDen);
+          const p1Ans = replaceLatexFractionInSpans(clean, fNumStr, fDenStr, p1Inner);
+          if (p1Ans !== clean && hasBalancedDollars(p1Ans)) {
+            candidates.push({
+              wrongAnswer: p1Ans,
+              wrongSteps: [
+                'គណនាភាគយកលើស ១ ឯកតា ពេលបំពេញរូបមន្ត ៖',
+                formatMistakeStepResult(p1Ans),
+              ],
+              misconception: 'សិស្សគណនាភាគយកលើស ១ ឯកតា ធ្វើឱ្យមេគុណខុសពីតម្លៃពិត ។',
+            });
+          }
+        }
+
+        // Denominator +1 (simplified, skip n===d)
+        if (fNum !== fDen + 1) {
+          const d1Inner = formatReducedFractionInner(fNum, fDen + 1);
+          const d1Ans = replaceLatexFractionInSpans(clean, fNumStr, fDenStr, d1Inner);
+          if (d1Ans !== clean && hasBalancedDollars(d1Ans)) {
+            candidates.push({
+              wrongAnswer: d1Ans,
+              wrongSteps: [
+                'គណនាភាគបែងលើស ១ ឯកតា ពេលរកមេគុណប្រភាគ ៖',
+                formatMistakeStepResult(d1Ans),
+              ],
+              misconception: 'សិស្សគណនាភាគបែងខុស ១ ឯកតា ធ្វើឱ្យប្រភាគខុសពីតម្លៃពិត ។',
+            });
+          }
+        }
+      }
+    }
+
+    // 7b. General sign-flip inside math span (never corrupts $ delimiters or writes "= +...")
+    const flippedMixed = flipFirstSignInMathSpans(clean);
+    if (flippedMixed && flippedMixed !== clean && hasBalancedDollars(flippedMixed)) {
       candidates.push({
-        wrongAnswer: `$${flipped}$`,
+        wrongAnswer: flippedMixed,
         wrongSteps: [
-          'បម្លែងកន្សោមដោយច្រឡំសញ្ញាបូក (+) ទៅជាសញ្ញាដក (-) ៖',
-          `លទ្ធផលគណនាច្រឡំ $= ${flipped}$`,
+          'បម្លែងកន្សោមដោយច្រឡំសញ្ញា (+) និង (-) នៅក្នុងសមីការ ៖',
+          formatMistakeStepResult(flippedMixed),
         ],
-        misconception: 'សិស្សច្រឡំសញ្ញាបូក (+) ទៅជាសញ្ញាដក (-) ពេលបម្លែងកន្សោម ។',
-      });
-    } else if (/^-/.test(inner)) {
-      const flipped = inner.replace(/^-/, '');
-      candidates.push({
-        wrongAnswer: `$${flipped}$`,
-        wrongSteps: [
-          'គណនាតម្លៃលេខត្រឹមត្រូវ ប៉ុន្តែភ្លេចសញ្ញាដក (-) នៅខាងមុខ ៖',
-          `លទ្ធផលគណនាច្រឡំ $= ${flipped}$`,
-        ],
-        misconception: 'សិស្សភ្លេចសញ្ញាដក (-) នៅខាងមុខលទ្ធផល ។',
-      });
-    } else if (inner.includes('-')) {
-      const flipped = inner.replace('-', '+');
-      candidates.push({
-        wrongAnswer: `$${flipped}$`,
-        wrongSteps: [
-          'បម្លែងកន្សោមដោយច្រឡំសញ្ញាដក (-) ទៅជាសញ្ញាបូក (+) ៖',
-          `លទ្ធផលគណនាច្រឡំ $= ${flipped}$`,
-        ],
-        misconception: 'សិស្សច្រឡំសញ្ញាដក (-) ទៅជាសញ្ញាបូក (+) ពេលគណនា ។',
-      });
-    } else {
-      candidates.push({
-        wrongAnswer: `$-${inner}$`,
-        wrongSteps: [
-          'ដាក់សញ្ញាអវិជ្ជមាន (-) ច្រឡំនៅខាងមុខលទ្ធផល ៖',
-          `លទ្ធផលគណនាច្រឡំ $= -${inner}$`,
-        ],
-        misconception: 'សិស្សច្រឡំសញ្ញា (-) នៅខាងមុខលទ្ធផល ។',
+        misconception: 'សិស្សច្រឡំសញ្ញាវិជ្ជមាន (+) និងអវិជ្ជមាន (-) នៅពេលគណនា ។',
       });
     }
 
-    const numMatch = inner.match(/\d+/);
-    if (numMatch) {
-      const orig = Number(numMatch[0]);
-      const plus1 = inner.replace(/\d+/, String(orig + 1));
-      const minus1 = inner.replace(/\d+/, String(orig > 1 ? orig - 1 : orig + 2));
-      const times2 = inner.replace(/\d+/, String(orig * 2 || 2));
-      candidates.push(
-        {
-          wrongAnswer: `$${plus1}$`,
+    // 7c. Numeric coefficient shifts inside math spans (if still needing more distinct distractors)
+    const mixedPlus1 = mutateFirstNumberInMathSpans(clean, (n) => n + 1);
+    if (mixedPlus1 && hasBalancedDollars(mixedPlus1)) {
+      candidates.push({
+        wrongAnswer: mixedPlus1,
+        wrongSteps: [
+          'គណនាមេគុណ ឬតួថេរលើស ១ ឯកតា ៖',
+          formatMistakeStepResult(mixedPlus1),
+        ],
+        misconception: 'សិស្សគណនាមេគុណ ឬតួលេខលើស ១ ឯកតា ។',
+      });
+    }
+    const mixedTimes2 = mutateFirstNumberInMathSpans(clean, (n) => (n > 0 ? n * 2 : 2));
+    if (mixedTimes2 && hasBalancedDollars(mixedTimes2)) {
+      candidates.push({
+        wrongAnswer: mixedTimes2,
+        wrongSteps: [
+          'ភ្លេចចែកនឹង $2$ (ឬគុណមេគុណលើសនឹង $2$) ៖',
+          formatMistakeStepResult(mixedTimes2),
+        ],
+        misconception: 'សិស្សគុណមេគុណលើសនឹង $2$ ដោយភ័ន្តច្រឡំ ។',
+      });
+    }
+  } else {
+    const hasMath = /\$/.test(clean) || /[a-zA-Z\\^_=+\-*/()]/.test(clean);
+    if (hasMath) {
+      if (inner.includes('+')) {
+        const flipped = inner.replace(/\s*=\s*\+\s*/, '= -').replace('+', '-');
+        const ans = `$${flipped}$`;
+        candidates.push({
+          wrongAnswer: ans,
           wrongSteps: [
-            'គណនាមេគុណ ឬតួថេរលើស ១ ឯកតា ៖',
-            `លទ្ធផលគណនាច្រឡំ $= ${plus1}$`,
+            'បម្លែងកន្សោមដោយច្រឡំសញ្ញាបូក (+) ទៅជាសញ្ញាដក (-) ៖',
+            formatMistakeStepResult(ans),
           ],
-          misconception: 'សិស្សគណនាមេគុណ ឬតួលេខលើស ១ ឯកតា ។',
-        },
-        {
-          wrongAnswer: `$${minus1}$`,
+          misconception: 'សិស្សច្រឡំសញ្ញាបូក (+) ទៅជាសញ្ញាដក (-) ពេលបម្លែងកន្សោម ។',
+        });
+      } else if (/=\s*-\s*/.test(inner)) {
+        const flipped = inner.replace(/=\s*-\s*/, '= ');
+        const ans = `$${flipped}$`;
+        candidates.push({
+          wrongAnswer: ans,
           wrongSteps: [
-            'ភ្លេចតួណាមួយក្នុងរូបមន្ត ធ្វើឱ្យមេគុណខុសពីតម្លៃពិត ៖',
-            `លទ្ធផលគណនាច្រឡំ $= ${minus1}$`,
+            'គណនាតម្លៃលេខត្រឹមត្រូវ ប៉ុន្តែភ្លេចសញ្ញាដក (-) ៖',
+            formatMistakeStepResult(ans),
           ],
-          misconception: 'សិស្សគណនាមេគុណខុស ឬភ្លេចតួណាមួយក្នុងរូបមន្ត ។',
-        },
-        {
-          wrongAnswer: `$${times2}$`,
+          misconception: 'សិស្សភ្លេចសញ្ញាដក (-) ពេលគណនា ។',
+        });
+      } else if (/^-/.test(inner)) {
+        const flipped = inner.replace(/^-/, '');
+        const ans = `$${flipped}$`;
+        candidates.push({
+          wrongAnswer: ans,
           wrongSteps: [
-            'ភ្លេចចែកនឹង $2$ (ឬគុណមេគុណលើសនឹង $2$) ៖',
-            `លទ្ធផលគណនាច្រឡំ $= ${times2}$`,
+            'គណនាតម្លៃលេខត្រឹមត្រូវ ប៉ុន្តែភ្លេចសញ្ញាដក (-) នៅខាងមុខ ៖',
+            formatMistakeStepResult(ans),
           ],
-          misconception: 'សិស្សគុណមេគុណលើសនឹង $2$ ដោយភ័ន្តច្រឡំ ។',
-        }
-      );
+          misconception: 'សិស្សភ្លេចសញ្ញាដក (-) នៅខាងមុខលទ្ធផល ។',
+        });
+      } else if (inner.includes('-')) {
+        const flipped = inner.replace('-', '+');
+        const ans = `$${flipped}$`;
+        candidates.push({
+          wrongAnswer: ans,
+          wrongSteps: [
+            'បម្លែងកន្សោមដោយច្រឡំសញ្ញាដក (-) ទៅជាសញ្ញាបូក (+) ៖',
+            formatMistakeStepResult(ans),
+          ],
+          misconception: 'សិស្សច្រឡំសញ្ញាដក (-) ទៅជាសញ្ញាបូក (+) ពេលគណនា ។',
+        });
+      } else {
+        const ans = `$-${inner}$`;
+        candidates.push({
+          wrongAnswer: ans,
+          wrongSteps: [
+            'ដាក់សញ្ញាអវិជ្ជមាន (-) ច្រឡំនៅខាងមុខលទ្ធផល ៖',
+            formatMistakeStepResult(ans),
+          ],
+          misconception: 'សិស្សច្រឡំសញ្ញា (-) នៅខាងមុខលទ្ធផល ។',
+        });
+      }
+
+      const numMatch = inner.match(/\d+/);
+      if (numMatch) {
+        const orig = Number(numMatch[0]);
+        const plus1 = `$${inner.replace(/\d+/, String(orig + 1))}$`;
+        const minus1 = `$${inner.replace(/\d+/, String(orig > 1 ? orig - 1 : orig + 2))}$`;
+        const times2 = `$${inner.replace(/\d+/, String(orig * 2 || 2))}$`;
+        candidates.push(
+          {
+            wrongAnswer: plus1,
+            wrongSteps: [
+              'គណនាមេគុណ ឬតួថេរលើស ១ ឯកតា ៖',
+              formatMistakeStepResult(plus1),
+            ],
+            misconception: 'សិស្សគណនាមេគុណ ឬតួលេខលើស ១ ឯកតា ។',
+          },
+          {
+            wrongAnswer: minus1,
+            wrongSteps: [
+              'ភ្លេចតួណាមួយក្នុងរូបមន្ត ធ្វើឱ្យមេគុណខុសពីតម្លៃពិត ៖',
+              formatMistakeStepResult(minus1),
+            ],
+            misconception: 'សិស្សគណនាមេគុណខុស ឬភ្លេចតួណាមួយក្នុងរូបមន្ត ។',
+          },
+          {
+            wrongAnswer: times2,
+            wrongSteps: [
+              'ភ្លេចចែកនឹង $2$ (ឬគុណមេគុណលើសនឹង $2$) ៖',
+              formatMistakeStepResult(times2),
+            ],
+            misconception: 'សិស្សគុណមេគុណលើសនឹង $2$ ដោយភ័ន្តច្រឡំ ។',
+          }
+        );
+      }
     }
   }
 
-  // 8. Universal fallback mistakes
+  // 8. Universal fallback mistakes (guaranteed 3 distinct alternatives)
   candidates.push(
     {
       wrongAnswer: '$0$',
@@ -526,6 +786,21 @@ function generateSymbolicMistakes(prompt: string, correctText: string): MistakeC
       wrongAnswer: '$-1$',
       wrongSteps: ['ច្រឡំសញ្ញាអវិជ្ជមានក្នុងដំណាក់កាលសម្រួល ហើយបានលទ្ធផល $-1$ ។'],
       misconception: 'សិស្សច្រឡំសញ្ញាអវិជ្ជមានក្នុងពេលគណនា ។',
+    },
+    {
+      wrongAnswer: '$2$',
+      wrongSteps: ['សម្រួលមេគុណមិនគ្រប់គ្រាន់ ហើយសន្និដ្ឋានថាលទ្ធផលស្មើ $2$ ។'],
+      misconception: 'សិស្សគណនាមេគុណខុស ហើយបានលទ្ធផល $2$ ។',
+    },
+    {
+      wrongAnswer: '$-2$',
+      wrongSteps: ['ច្រឡំសញ្ញាដកនៅជំហានចុងក្រោយ ហើយបានលទ្ធផល $-2$ ។'],
+      misconception: 'សិស្សច្រឡំសញ្ញាដក និងគិតខុសពីតម្លៃពិត ។',
+    },
+    {
+      wrongAnswer: '$\\frac{1}{2}$',
+      wrongSteps: ['គណនាសមាមាត្រប្រភាគខុស ធ្វើឱ្យបានលទ្ធផល $\\frac{1}{2}$ ។'],
+      misconception: 'សិស្សសម្រួលប្រភាគខុស ឬភ្លេចមេគុណក្នុងរូបមន្ត ។',
     }
   );
 
@@ -634,7 +909,7 @@ export function resolveFourSolutionPaths(item: ExamQuestionItem): WorkedSolution
       mistakes.push({
         wrongAnswer: ans,
         wrongSteps: analysisText
-          ? [analysisText, `លទ្ធផលដែលសិស្សគណនាច្រឡំ $= ${stripDollars(ans)}$`]
+          ? [analysisText, formatMistakeStepResult(ans)]
           : [`សិស្សគណនាច្រឡំជំហាន ឬសញ្ញា រួចទទួលបានលទ្ធផល ${ans} ។`],
         misconception:
           analysisText || 'សិស្សគិតច្រឡំសញ្ញា មេគុណ ឬភ្លេចតួក្នុងពេលគណនា ។',
@@ -702,4 +977,274 @@ export function resolveMcqOptions(item: ExamQuestionItem): McqOption[] {
     isCorrect: hasCorrect ? Boolean(o.isCorrect) : idx === 0,
     analysis: String(o.analysis || '').trim(),
   }));
+}
+
+export const EXAM_ROMAN_NUMERALS = [
+  'I',
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'XI',
+  'XII',
+  'XIII',
+  'XIV',
+  'XV',
+];
+
+export const KHMER_SUB_ITEM_LABELS = [
+  'ក',
+  'ខ',
+  'គ',
+  'ឃ',
+  'ង',
+  'ច',
+  'ឆ',
+  'ជ',
+  'ឈ',
+  'ញ',
+  'ដ',
+  'ឋ',
+  'ឌ',
+  'ឍ',
+  'ណ',
+];
+
+export const LATIN_OPTION_LABELS = ['A', 'B', 'C', 'D'];
+
+export type ExamDisplayBlock =
+  | {
+      kind: 'mcq_group';
+      romanLabel: string;
+      totalPoints: number;
+      items: { item: ExamQuestionItem; subLabel: string }[];
+    }
+  | {
+      kind: 'single';
+      romanLabel: string;
+      item: ExamQuestionItem;
+    };
+
+/**
+ * Groups consecutive MCQ questions (2+) under a single boxed Roman numeral (e.g. I)
+ * with Khmer sub-labels (ក, ខ, គ, ឃ, ...). Non-MCQ items continue sequentially (II, III, ...).
+ */
+export function buildExamDisplayBlocks(
+  items: ExamQuestionItem[],
+  startRomanIndex = 0
+): ExamDisplayBlock[] {
+  const blocks: ExamDisplayBlock[] = [];
+  let romanIdx = startRomanIndex;
+  let i = 0;
+
+  while (i < items.length) {
+    const current = items[i];
+    if (current.format === 'mcq') {
+      const run: ExamQuestionItem[] = [current];
+      let j = i + 1;
+      while (j < items.length && items[j].format === 'mcq') {
+        run.push(items[j]);
+        j += 1;
+      }
+      if (run.length >= 2) {
+        blocks.push({
+          kind: 'mcq_group',
+          romanLabel: EXAM_ROMAN_NUMERALS[romanIdx] || String(romanIdx + 1),
+          totalPoints: run.reduce((sum, x) => sum + (x.points || 0), 0),
+          items: run.map((it, idx) => ({
+            item: it,
+            subLabel: KHMER_SUB_ITEM_LABELS[idx] || String(idx + 1),
+          })),
+        });
+        romanIdx += 1;
+        i = j;
+        continue;
+      }
+    }
+
+    blocks.push({
+      kind: 'single',
+      romanLabel: EXAM_ROMAN_NUMERALS[romanIdx] || String(romanIdx + 1),
+      item: current,
+    });
+    romanIdx += 1;
+    i += 1;
+  }
+
+  return blocks;
+}
+
+export type OfficialNgsSectionKind = 'mcq' | 'fill_blank' | 'essay' | 'pisa';
+
+export interface OfficialNgsSectionItem {
+  item: ExamQuestionItem;
+  khmerNum: string; // '១', '២', '៣', ...
+  index: number;
+}
+
+export interface OfficialNgsSection {
+  kind: OfficialNgsSectionKind;
+  romanLabel: string; // 'I', 'II', 'III', 'IV'
+  partNumberKhmer: string; // '១', '២', '៣', '៤'
+  title: string; // e.g. 'ផ្នែកទី១៖ សំណួរពហុជ្រើសរើស'
+  totalPoints: number;
+  items: OfficialNgsSectionItem[];
+}
+
+const KHMER_DIGIT_MAP = ['០', '១', '២', '៣', '៤', '៥', '៦', '៧', '៨', '៩'];
+function toKhmerNum(n: number): string {
+  return String(Math.max(0, Math.round(n)))
+    .split('')
+    .map((ch) => (ch >= '0' && ch <= '9' ? KHMER_DIGIT_MAP[Number(ch)] : ch))
+    .join('');
+}
+
+const OFFICIAL_SECTION_TITLES: Record<OfficialNgsSectionKind, string> = {
+  mcq: 'សំណួរពហុជ្រើសរើស',
+  fill_blank: 'សំណួរបំពេញចន្លោះ',
+  essay: 'សំណួរសរសេរ',
+  pisa: 'PISA',
+};
+
+/**
+ * Organizes all exam items into the exact official Hun Sen Skun (NGS) PDF structure:
+ *   I.   ផ្នែកទី១៖ សំណួរពហុជ្រើសរើស (<total>ពិន្ទុ)
+ *   II.  ផ្នែកទី២៖ សំណួរសរសេរ (<total>ពិន្ទុ)   (or សំណួរបំពេញចន្លោះ if present)
+ *   III. ផ្នែកទី៣៖ PISA (<total>ពិន្ទុ)          (when PISA items exist)
+ * Only non-empty sections are emitted, numbered sequentially with Roman numerals & Khmer part numbers.
+ */
+export function buildOfficialNgsSections(items: ExamQuestionItem[]): OfficialNgsSection[] {
+  const buckets: { kind: OfficialNgsSectionKind; list: ExamQuestionItem[] }[] = [
+    { kind: 'mcq', list: items.filter((it) => !it.isPisa && it.format === 'mcq') },
+    { kind: 'fill_blank', list: items.filter((it) => !it.isPisa && it.format === 'fill_blank') },
+    { kind: 'essay', list: items.filter((it) => !it.isPisa && it.format !== 'mcq' && it.format !== 'fill_blank') },
+    { kind: 'pisa', list: items.filter((it) => Boolean(it.isPisa)) },
+  ];
+
+  const nonEmpty = buckets.filter((b) => b.list.length > 0);
+  return nonEmpty.map((bucket, idx) => {
+    const partNumberKhmer = toKhmerNum(idx + 1);
+    const totalPoints = bucket.list.reduce((sum, it) => sum + (Number(it.points) || 0), 0);
+    return {
+      kind: bucket.kind,
+      romanLabel: EXAM_ROMAN_NUMERALS[idx] || String(idx + 1),
+      partNumberKhmer,
+      title: `ផ្នែកទី${partNumberKhmer}៖ ${OFFICIAL_SECTION_TITLES[bucket.kind]}`,
+      totalPoints,
+      items: bucket.list.map((item, itemIdx) => ({
+        item,
+        khmerNum: toKhmerNum(itemIdx + 1),
+        index: itemIdx,
+      })),
+    };
+  });
+}
+
+function stripLatexForWidthCheck(text: string): string {
+  return (text || '')
+    .replace(/\$/g, '')
+    .replace(/\\(?:d?frac|sqrt|lim|int|sum|prod|mathrm|text|left|right|vec|overline|underline)\b/g, '')
+    .replace(/[{}^_\\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Returns true when 4 MCQ options are short enough to fit cleanly on a single 4-column row
+ * matching the official NGS PDF layout (☐ ក.  ☐ ខ.  ☐ គ.  ☐ ឃ.).
+ */
+export function shouldUseFourColMcq(options: McqOption[]): boolean {
+  if (!Array.isArray(options) || options.length !== 4) return false;
+  return options.every((opt) => stripLatexForWidthCheck(opt.text).length <= 20);
+}
+
+/**
+ * Returns true when sub-items are formula/equation lists (e.g. A = ..., B = ..., C = ..., D = ...)
+ * to be rendered in a clean 2-column equation grid without redundant "គណនា" prefixes.
+ */
+export function isFormulaSubItemGrid(
+  subItems?: { prompt?: string }[]
+): boolean {
+  if (!Array.isArray(subItems) || subItems.length < 2) return false;
+  return subItems.every((s) => {
+    const stripped = (s.prompt || '').replace(/^(?:ចូរ\s*)?គណនា\s*/, '').trim();
+    return (
+      (stripped.includes('$') && stripped.length <= 90) ||
+      /^[A-D]\s*=/.test(stripped.replace(/\$/g, '').trim())
+    );
+  });
+}
+
+/**
+ * Returns true when exactly 2 prose sub-items (ក. / ខ.) are short enough to render
+ * cleanly side-by-side on one row, matching question ២ in the NGS PDF template.
+ */
+export function shouldUseTwoColProseSubs(
+  subItems?: { prompt?: string }[]
+): boolean {
+  if (!Array.isArray(subItems) || subItems.length !== 2) return false;
+  if (isFormulaSubItemGrid(subItems)) return false;
+  return subItems.every((s) => stripLatexForWidthCheck(s.prompt || '').length <= 58);
+}
+
+/**
+ * Normalizes a sub-item's label and prompt for official NGS rendering (handles ក., ខ., គ.
+ * for prose/PISA and A = / B = / C = / D = for formula grids, stripping duplicate prefixes).
+ */
+export function formatNgsSubDisplay(
+  rawLabel: string | undefined,
+  rawPrompt: string,
+  si: number,
+  isFormulaItem: boolean
+): { badge: string; isFormulaAssign: boolean; prompt: string } {
+  const khmerSubLabels = ['ក.', 'ខ.', 'គ.', 'ឃ.', 'ង.', 'ច.', 'ឆ.', 'ជ.'];
+  const latinAssignLabels = ['A =', 'B =', 'C =', 'D =', 'E =', 'F =', 'G =', 'H ='];
+  let trimmedPrompt = (rawPrompt || '').trim();
+  const baseLabel = (rawLabel || khmerSubLabels[si] || `${si + 1}.`).trim();
+  const normLabel = /[.։):]$/.test(baseLabel) ? baseLabel : `${baseLabel}.`;
+
+  if (isFormulaItem) {
+    const withoutVerb = trimmedPrompt.replace(/^(?:ចូរ\s*)?គណនា\s*/, '').trim();
+    if (withoutVerb) trimmedPrompt = withoutVerb;
+  }
+
+  const dollarCount = (trimmedPrompt.match(/\$/g) || []).length;
+  const latexAssignMatch =
+    dollarCount === 2 ? trimmedPrompt.match(/^\$\s*([A-H])\s*=\s*(.+)\$$/) : null;
+  if (latexAssignMatch) {
+    return {
+      badge: `${latexAssignMatch[1]} =`,
+      isFormulaAssign: true,
+      prompt: `$${latexAssignMatch[2].trim()}$`,
+    };
+  }
+
+  const plainAssignMatch = trimmedPrompt.match(/^([A-H])\s*=\s*(.+)$/);
+  if (plainAssignMatch) {
+    return {
+      badge: `${plainAssignMatch[1]} =`,
+      isFormulaAssign: true,
+      prompt: plainAssignMatch[2].trim(),
+    };
+  }
+
+  const escaped = baseLabel
+    .replace(/[.)։:]+$/, '')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cleanedPrompt = escaped
+    ? trimmedPrompt.replace(new RegExp(`^${escaped}[.)։:]\\s*`), '')
+    : trimmedPrompt;
+
+  return {
+    badge: isFormulaItem
+      ? latinAssignLabels[si] || `${String.fromCharCode(65 + si)}.`
+      : normLabel,
+    isFormulaAssign: isFormulaItem,
+    prompt: cleanedPrompt || trimmedPrompt,
+  };
 }

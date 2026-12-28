@@ -28,7 +28,9 @@ import {
 } from 'lucide-react';
 import { LessonPlanData } from '@/types/lesson-plan';
 import { downloadFile } from '@/lib/export-html';
+import { WORD_HTML_NO_PROOF_CSS, WORD_HTML_PROOFING_XML } from '@/lib/docx-proofing';
 import { MathText } from '@/components/MathText';
+import { formatLatexForPlainText } from '@/lib/utils';
 import {
   ALL_GRADES,
   PRIMARY_GRADES,
@@ -523,7 +525,9 @@ ${
 
     const wordContent = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>សន្លឹកកិច្ចការសិស្ស</title>
+    ${WORD_HTML_PROOFING_XML}
     <style>
+      ${WORD_HTML_NO_PROOF_CSS}
       body { font-family: 'Khmer OS Siemreap', 'Kantumruy Pro', Arial, sans-serif; font-size: 11pt; line-height: 1.6; }
       .math, .mathtype { font-family: 'Times New Roman', 'Cambria Math', serif; font-style: italic; }
     </style>
@@ -598,7 +602,9 @@ ${
 
     const wordContent = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head><meta charset='utf-8'><title>សម្ភារឧបទេសបង្រៀន</title>
+    ${WORD_HTML_PROOFING_XML}
     <style>
+      ${WORD_HTML_NO_PROOF_CSS}
       body { font-family: 'Khmer OS Siemreap', 'Kantumruy Pro', Arial, sans-serif; font-size: 11pt; line-height: 1.6; }
       .math, .mathtype { font-family: 'Times New Roman', 'Cambria Math', serif; font-style: italic; }
     </style>
@@ -802,14 +808,19 @@ ${
                 >
                   <option value="">-- រើសមេរៀនតាមកម្មវិធីសិក្សាជាតិ ({availableLessons.length} មេរៀន) --</option>
                   {Array.from(new Set(availableLessons.map((l) => l.chapter))).map((ch) => (
-                    <optgroup key={ch} label={ch}>
+                    <optgroup key={ch} label={formatLatexForPlainText(ch)}>
                       {availableLessons
                         .filter((l) => l.chapter === ch)
-                        .map((les) => (
-                          <option key={les.id} value={les.id}>
-                            {les.lessonTitle} ({les.subTopic.slice(0, 45)}...)
-                          </option>
-                        ))}
+                        .map((les) => {
+                          const cleanTitle = formatLatexForPlainText(les.lessonTitle);
+                          const cleanSub = formatLatexForPlainText(les.subTopic);
+                          const shortSub = cleanSub.length > 48 ? `${cleanSub.slice(0, 48)}...` : cleanSub;
+                          return (
+                            <option key={les.id} value={les.id}>
+                              {cleanTitle}{shortSub ? ` (${shortSub})` : ''}
+                            </option>
+                          );
+                        })}
                     </optgroup>
                   ))}
                   <option value="custom">✍️ បញ្ចូលជំពូក & មេរៀនដោយខ្លួនឯង...</option>
@@ -835,9 +846,12 @@ ${
                           ? 'bg-indigo-600 text-white border-indigo-700 font-bold shadow-xs'
                           : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                       }`}
-                      title={`${l.chapter} - ${l.lessonTitle}: ${l.subTopic}`}
+                      title={`${formatLatexForPlainText(l.chapter)} - ${formatLatexForPlainText(l.lessonTitle)}: ${formatLatexForPlainText(l.subTopic)}`}
                     >
-                      {l.lessonTitle.length > 32 ? l.lessonTitle.slice(0, 32) + '...' : l.lessonTitle}
+                      {(() => {
+                        const cleanTitle = formatLatexForPlainText(l.lessonTitle);
+                        return cleanTitle.length > 32 ? `${cleanTitle.slice(0, 32)}...` : cleanTitle;
+                      })()}
                     </button>
                   ))}
                 </div>
@@ -906,9 +920,9 @@ ${
                         <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-tight mb-1">
                           {l.lessonTitle}
                         </h4>
-                        <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mb-2">
-                          {l.subTopic}
-                        </p>
+                        <div className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 mb-2">
+                          <MathText text={l.subTopic} />
+                        </div>
                         {l.suggestedMaterials && l.suggestedMaterials.length > 0 && (
                           <div className="flex items-center gap-1 flex-wrap pt-1 border-t border-slate-200/60 dark:border-slate-700/60">
                             <span className="text-[10px] text-slate-500 font-medium">សម្ភារៈឧបទេស៖</span>

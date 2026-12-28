@@ -82,69 +82,86 @@ const STORAGE_KEYS = {
   MANAGED_PLANS: 'krouplan_managed_plans',
 };
 
+export function normalizeSingleAdmin(users: UserProfile[]): UserProfile[] {
+  const list = Array.isArray(users) ? users.map((u) => ({ ...u })) : [];
+
+  // Find the single canonical Admin (prefer existing permanent admin, then default id/email, then first admin)
+  let adminIdx = list.findIndex((u) => u.isPermanentAdmin);
+  if (adminIdx < 0) adminIdx = list.findIndex((u) => u.id === 'user-admin-siekmao');
+  if (adminIdx < 0) adminIdx = list.findIndex((u) => u.email === 'siekmao9999@gmail.com');
+  if (adminIdx < 0) adminIdx = list.findIndex((u) => u.name.includes('សៀក ម៉ៅ'));
+  if (adminIdx < 0) adminIdx = list.findIndex((u) => u.role === 'admin');
+
+  if (adminIdx >= 0) {
+    const existingAdmin = list[adminIdx];
+    const cleanName = (existingAdmin.name || '').trim() || 'សៀក ម៉ៅ';
+    list[adminIdx] = {
+      ...existingAdmin,
+      name: cleanName,
+      role: 'admin',
+      isPermanentAdmin: true,
+    };
+  } else {
+    list.unshift({
+      id: 'user-admin-siekmao',
+      name: 'សៀក ម៉ៅ',
+      role: 'admin',
+      isPermanentAdmin: true,
+      email: 'siekmao9999@gmail.com',
+      phoneNumber: '097 555 4321',
+      schoolName: 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)',
+      subjects: ['គ្រប់គ្រងទូទៅ', 'រូបវិទ្យា', 'គណិតវិទ្យា'],
+      grades: ['ថ្នាក់ទី១០', 'ថ្នាក់ទី១១', 'ថ្នាក់ទី១២'],
+      status: 'active',
+      createdAt: '2026-01-01',
+    });
+    adminIdx = 0;
+  }
+
+  // Strictly demote every other account to 'user' so there is ONLY ONE Admin
+  const normalized = list.map((u, idx) =>
+    idx === adminIdx
+      ? u
+      : {
+          ...u,
+          role: 'user' as const,
+          isPermanentAdmin: false,
+        }
+  );
+
+  // Keep the single Admin at the top
+  normalized.sort((a, b) => (b.isPermanentAdmin ? 1 : 0) - (a.isPermanentAdmin ? 1 : 0));
+  return normalized;
+}
+
 export function getAllUsers(): UserProfile[] {
   if (typeof window === 'undefined') return DEFAULT_USERS;
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.ALL_USERS);
-    let users: UserProfile[] = raw ? JSON.parse(raw) : DEFAULT_USERS;
-
-    // Enforce that 'សៀក ម៉ៅ' is always present and strictly permanent Admin
-    const siekMaoIdx = users.findIndex(
-      (u) => u.name.includes('សៀក ម៉ៅ') || u.email === 'siekmao9999@gmail.com' || u.isPermanentAdmin
-    );
-
-    if (siekMaoIdx >= 0) {
-      users[siekMaoIdx] = {
-        ...users[siekMaoIdx],
-        name: 'សៀក ម៉ៅ',
-        role: 'admin',
-        isPermanentAdmin: true,
-        email: 'siekmao9999@gmail.com',
-      };
-    } else {
-      users.unshift({
-        id: 'user-admin-siekmao',
-        name: 'សៀក ម៉ៅ',
-        role: 'admin',
-        isPermanentAdmin: true,
-        email: 'siekmao9999@gmail.com',
-        phoneNumber: '097 555 4321',
-        schoolName: 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)',
-        subjects: ['គ្រប់គ្រងទូទៅ', 'រូបវិទ្យា', 'គណិតវិទ្យា'],
-        grades: ['ថ្នាក់ទី១០', 'ថ្នាក់ទី១១', 'ថ្នាក់ទី១២'],
-        status: 'active',
-        createdAt: '2026-01-01',
-      });
+    const parsed: UserProfile[] = raw ? JSON.parse(raw) : DEFAULT_USERS;
+    const normalized = normalizeSingleAdmin(parsed);
+    if (raw) {
+      const normalizedJson = JSON.stringify(normalized);
+      if (normalizedJson !== raw) {
+        localStorage.setItem(STORAGE_KEYS.ALL_USERS, normalizedJson);
+      }
     }
-
-    // Remove any legacy duplicate admins if applicable, ensure permanent admin is at top
-    users.sort((a, b) => (b.isPermanentAdmin ? 1 : 0) - (a.isPermanentAdmin ? 1 : 0));
-    return users;
+    return normalized;
   } catch {
     // fallback
   }
   return DEFAULT_USERS;
 }
 
-export function saveAllUsers(users: UserProfile[]) {
-  if (typeof window === 'undefined') return;
+export function saveAllUsers(users: UserProfile[]): UserProfile[] {
+  const normalized = normalizeSingleAdmin(users);
+  if (typeof window === 'undefined') return normalized;
   try {
-    // Guarantee that 'សៀក ម៉ៅ' is never demoted
-    const protectedUsers = users.map((u) => {
-      if (u.name.includes('សៀក ម៉ៅ') || u.email === 'siekmao9999@gmail.com' || u.isPermanentAdmin) {
-        return {
-          ...u,
-          name: 'សៀក ម៉ៅ',
-          role: 'admin' as const,
-          isPermanentAdmin: true,
-        };
-      }
-      return u;
-    });
-    localStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(protectedUsers));
+    localStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(normalized));
   } catch {
     // ignore
   }
+  return normalized;
 }
 
 export function getCurrentUser(): UserProfile {

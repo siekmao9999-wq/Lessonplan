@@ -28,6 +28,7 @@ import {
   FileCheck,
   Users,
   ClipboardList,
+  Wand2,
 } from 'lucide-react';
 import {
   PRIMARY_GRADES,
@@ -37,72 +38,81 @@ import {
 } from '@/lib/curriculum';
 import dynamic from 'next/dynamic';
 import { AppSidebar } from '@/components/AppSidebar';
-import { SchoolDashboardView } from '@/components/SchoolDashboardView';
+import { SchoolDashboardView, LevelGroupId } from '@/components/SchoolDashboardView';
+import { SchoolLevelBrowserView } from '@/components/SchoolLevelBrowserView';
+import { ExamStudioView } from '@/components/ExamStudioView';
 import type { MeetingType } from '@/components/MeetingMinutesModal';
 import { isSupabaseConnected } from '@/src/supabase/client';
+import { retryChunkLoad } from '@/lib/dynamic-retry';
 
+const ExamSkillStudioView = dynamic(
+  () => retryChunkLoad(() => import('@/components/ExamSkillStudioView').then((m) => m.ExamSkillStudioView)),
+  { ssr: false }
+);
 const GeneralInfoForm = dynamic(
-  () => import('@/components/GeneralInfoForm').then((m) => m.GeneralInfoForm),
+  () => retryChunkLoad(() => import('@/components/GeneralInfoForm').then((m) => m.GeneralInfoForm)),
   { ssr: false }
 );
 const LessonSheetView = dynamic(
-  () => import('@/components/LessonSheetView').then((m) => m.LessonSheetView),
-  { ssr: false }
-);
-const ExamStudioView = dynamic(
-  () => import('@/components/ExamStudioView').then((m) => m.ExamStudioView),
+  () => retryChunkLoad(() => import('@/components/LessonSheetView').then((m) => m.LessonSheetView)),
   { ssr: false }
 );
 const WorkspaceFoldersView = dynamic(
-  () => import('@/components/WorkspaceFoldersView'),
+  () => retryChunkLoad(() => import('@/components/WorkspaceFoldersView')),
   { ssr: false }
 );
 const PromptModal = dynamic(
-  () => import('@/components/PromptModal').then((m) => m.PromptModal),
+  () => retryChunkLoad(() => import('@/components/PromptModal').then((m) => m.PromptModal)),
   { ssr: false }
 );
 const WorksheetModal = dynamic(
-  () => import('@/components/WorksheetModal').then((m) => m.WorksheetModal),
+  () => retryChunkLoad(() => import('@/components/WorksheetModal').then((m) => m.WorksheetModal)),
   { ssr: false }
 );
 const PresetModal = dynamic(
-  () => import('@/components/PresetModal').then((m) => m.PresetModal),
+  () => retryChunkLoad(() => import('@/components/PresetModal').then((m) => m.PresetModal)),
   { ssr: false }
 );
 const PrintPdfModal = dynamic(
-  () => import('@/components/PrintPdfModal').then((m) => m.PrintPdfModal),
+  () => retryChunkLoad(() => import('@/components/PrintPdfModal').then((m) => m.PrintPdfModal)),
   { ssr: false }
 );
 const LessonFolderModal = dynamic(
-  () => import('@/components/LessonFolderModal').then((m) => m.LessonFolderModal),
+  () => retryChunkLoad(() => import('@/components/LessonFolderModal').then((m) => m.LessonFolderModal)),
   { ssr: false }
 );
 const UserRoleSwitcherModal = dynamic(
-  () => import('@/components/UserRoleSwitcherModal').then((m) => m.UserRoleSwitcherModal),
+  () => retryChunkLoad(() => import('@/components/UserRoleSwitcherModal').then((m) => m.UserRoleSwitcherModal)),
   { ssr: false }
 );
 const AdminDashboardModal = dynamic(
-  () => import('@/components/AdminDashboardModal').then((m) => m.AdminDashboardModal),
+  () => retryChunkLoad(() => import('@/components/AdminDashboardModal').then((m) => m.AdminDashboardModal)),
   { ssr: false }
 );
 const SupabaseConnectModal = dynamic(
-  () => import('@/components/SupabaseConnectModal').then((m) => m.SupabaseConnectModal),
+  () => retryChunkLoad(() => import('@/components/SupabaseConnectModal').then((m) => m.SupabaseConnectModal)),
   { ssr: false }
 );
 const GradeDocumentRepositoryModal = dynamic(
-  () => import('@/components/GradeDocumentRepositoryModal').then((m) => m.GradeDocumentRepositoryModal),
+  () =>
+    retryChunkLoad(() =>
+      import('@/components/GradeDocumentRepositoryModal').then((m) => m.GradeDocumentRepositoryModal)
+    ),
   { ssr: false }
 );
 const CurriculumStepWizardModal = dynamic(
-  () => import('@/components/CurriculumStepWizardModal').then((m) => m.CurriculumStepWizardModal),
+  () =>
+    retryChunkLoad(() =>
+      import('@/components/CurriculumStepWizardModal').then((m) => m.CurriculumStepWizardModal)
+    ),
   { ssr: false }
 );
 const MeetingMinutesModal = dynamic(
-  () => import('@/components/MeetingMinutesModal').then((m) => m.MeetingMinutesModal),
+  () => retryChunkLoad(() => import('@/components/MeetingMinutesModal').then((m) => m.MeetingMinutesModal)),
   { ssr: false }
 );
 const QuestionBankModal = dynamic(
-  () => import('@/components/QuestionBankModal').then((m) => m.QuestionBankModal),
+  () => retryChunkLoad(() => import('@/components/QuestionBankModal').then((m) => m.QuestionBankModal)),
   { ssr: false }
 );
 import {
@@ -135,6 +145,7 @@ import {
   INITIAL_MANAGED_PLANS,
 } from '@/lib/auth-storage';
 import { generateStandaloneLessonPlanHTML, downloadFile } from '@/lib/export-html';
+import { sanitizeLessonPlanData } from '@/lib/exam-math-verifier';
 import { generatePedagogicalFallbackPlan } from '@/lib/pedagogical-generator';
 
 export default function HomePage() {
@@ -174,10 +185,10 @@ export default function HomePage() {
 
               if (isPolyLesson && hasMismatchedExercises) {
                 const refreshed = generatePedagogicalFallbackPlan(parsed.teacherInfo, parsed.generalInfo);
-                setPlan(refreshed);
-                localStorage.setItem('krouplan_current_plan', JSON.stringify(refreshed));
+                setPlan(sanitizeLessonPlanData(refreshed));
+                localStorage.setItem('krouplan_current_plan', JSON.stringify(sanitizeLessonPlanData(refreshed)));
               } else {
-                setPlan(parsed);
+                setPlan(sanitizeLessonPlanData(parsed));
               }
             }
           } catch {
@@ -213,7 +224,8 @@ export default function HomePage() {
 
   const [customPrompt, setCustomPrompt] = useState<string>('');
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'sheet' | 'form' | 'exam-studio' | 'folders'>('dashboard');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'sheet' | 'form' | 'exam-studio' | 'exam-skill' | 'folders' | 'level-browser'>('dashboard');
+  const [selectedLevelGroup, setSelectedLevelGroup] = useState<LevelGroupId | null>(null);
   const [examJumpTarget, setExamJumpTarget] = useState<{
     packageId: string;
     docTab: 'paper' | 'answer' | 'cards' | 'blueprint';
@@ -303,21 +315,47 @@ export default function HomePage() {
   const handleAddNewUser = (newUserData: Omit<UserProfile, 'id' | 'createdAt'>) => {
     const newUser: UserProfile = {
       ...newUserData,
+      role: 'user',
+      isPermanentAdmin: false,
       id: `user-${Date.now()}`,
       createdAt: new Date().toISOString().split('T')[0],
     };
-    const updated = [...allUsers, newUser];
-    setAllUsers(updated);
-    saveAllUsers(updated);
-    handleSelectUser(newUser);
-    showToast('success', `បានបង្កើត និងប្តូរទៅកាន់គណនី ${newUser.name} រួចរាល់!`);
+    const saved = saveAllUsers([...allUsers, newUser]);
+    setAllUsers(saved);
+    const created = saved.find((u) => u.id === newUser.id) || newUser;
+    handleSelectUser(created);
+    showToast('success', `បានបង្កើត និងប្តូរទៅកាន់គណនី User៖ ${created.name} រួចរាល់!`);
   };
 
   const handleUpdateUsers = (updated: UserProfile[]) => {
-    setAllUsers(updated);
-    saveAllUsers(updated);
-    const found = updated.find((u) => u.id === currentUser.id);
+    const prevAdmin = allUsers.find((u) => u.isPermanentAdmin || u.role === 'admin');
+    const saved = saveAllUsers(updated);
+    setAllUsers(saved);
+    const found = saved.find((u) => u.id === currentUser.id) || saved[0];
     if (found) setCurrentUser(found);
+    const nextAdmin = saved.find((u) => u.isPermanentAdmin || u.role === 'admin');
+    if (prevAdmin && nextAdmin && prevAdmin.name !== nextAdmin.name) {
+      showToast('success', `បានប្តូរឈ្មោះ Admin ទៅជា៖ ${nextAdmin.name}`);
+    }
+  };
+
+  const handleRemoveUser = (userId: string) => {
+    const target = allUsers.find((u) => u.id === userId);
+    if (!target) return;
+    if (target.isPermanentAdmin || target.role === 'admin') {
+      showToast('error', 'មិនអាចលុបគណនី Admin បានទេ!');
+      return;
+    }
+    const saved = saveAllUsers(allUsers.filter((u) => u.id !== userId));
+    setAllUsers(saved);
+    if (currentUser.id === userId) {
+      const adminUser = saved.find((u) => u.isPermanentAdmin || u.role === 'admin') || saved[0];
+      if (adminUser) {
+        setCurrentUser(adminUser);
+        setCurrentUserId(adminUser.id);
+      }
+    }
+    showToast('success', `បានលុបគណនី User៖ ${target.name} រួចរាល់!`);
   };
 
   const handleSubmitPlanForReview = () => {
@@ -634,6 +672,11 @@ export default function HomePage() {
         onOpenFolderModal={() => setShowFolderModal(true)}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        selectedLevelGroup={selectedLevelGroup}
+        onSelectLevelGroup={(groupId) => {
+          setSelectedLevelGroup(groupId);
+          setActiveTab('level-browser');
+        }}
         onOpenDocumentRepository={handleOpenDocumentRepository}
         onOpenWorksheetModal={(tab) => {
           setWorksheetModalTab(tab || 'worksheet');
@@ -675,8 +718,12 @@ export default function HomePage() {
                 ? 'កិច្ចតែងការ'
                 : activeTab === 'exam-studio'
                 ? 'វិញ្ញាសា & ប័ណ្ណសំណួរ'
+                : activeTab === 'exam-skill'
+                ? 'SKILL វិញ្ញាសាប្រឡង'
                 : activeTab === 'folders'
                 ? 'ថតឯកសារ'
+                : activeTab === 'level-browser'
+                ? 'រើសកម្រិតសាលា'
                 : 'កែទិន្នន័យ'}
             </span>
           </div>
@@ -715,7 +762,7 @@ export default function HomePage() {
         >
           {/* Row 1: Primary Workspace Tabs (Single-Line, Equal Columns) */}
           <div className="p-2 bg-slate-50/80 dark:bg-slate-950/50 border-b border-slate-200/80 dark:border-slate-800">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
               <button
                 type="button"
                 onClick={() => setActiveTab('dashboard')}
@@ -778,9 +825,30 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => setActiveTab('folders')}
+                onClick={() => setActiveTab('exam-skill')}
+                title="SKILL បង្កើតវិញ្ញាសាប្រឡងគ្រប់កម្រិត និងគ្រប់មុខវិជ្ជា"
+                className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
+                  activeTab === 'exam-skill'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                    : 'text-violet-700 dark:text-violet-300 hover:bg-violet-50 dark:hover:bg-violet-950/40'
+                }`}
+              >
+                <Wand2
+                  className={`w-4 h-4 shrink-0 ${
+                    activeTab === 'exam-skill' ? 'text-amber-300' : 'text-violet-600 dark:text-violet-400'
+                  }`}
+                />
+                <span className="truncate">SKILL វិញ្ញាសាប្រឡង</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderJumpId(null);
+                  setActiveTab('folders');
+                }}
                 title="ថតឯកសារ (Folder) សម្រាប់សរសេរកិច្ចតែងការ និងធ្វើវិញ្ញាសាប្រឡង"
-                className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
+                className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-w-0 ${
                   activeTab === 'folders'
                     ? 'bg-amber-500 text-slate-950 shadow-xs'
                     : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
@@ -897,6 +965,31 @@ export default function HomePage() {
           </div>
         )}
 
+        {/* Tab 0b: Sequential Right-Side School Level Browser (Level -> Grade -> Subject -> Chapter -> Lesson) */}
+        {activeTab === 'level-browser' && (
+          <div className="space-y-6">
+            <SchoolLevelBrowserView
+              key={selectedLevelGroup || 'none'}
+              selectedLevelGroup={selectedLevelGroup}
+              onChangeLevelGroup={setSelectedLevelGroup}
+              onSelectGrade={(grade) => {
+                showToast('info', `បានជ្រើសរើស ${grade}`);
+              }}
+              onApplyLesson={handleApplyCurriculumLesson}
+              onSelectPreset={(presetPlan) => {
+                updatePlan(presetPlan);
+                setActiveTab('sheet');
+                showToast('success', `បានផ្ទុកគំរូមេរៀន៖ ${presetPlan.generalInfo.lessonTitle}`);
+              }}
+              onOpenDocumentRepository={handleOpenDocumentRepository}
+              onBackToDashboard={() => {
+                setSelectedLevelGroup(null);
+                setActiveTab('dashboard');
+              }}
+            />
+          </div>
+        )}
+
         {/* Tab 1: Live Interactive A4 Sheet View */}
         {activeTab === 'sheet' && (
           <div className="space-y-6">
@@ -911,6 +1004,10 @@ export default function HomePage() {
               }}
               onOpenFolderModal={() => setShowFolderModal(true)}
               onOpenDocumentRepository={handleOpenDocumentRepository}
+              onOpenWorkspaceFolders={(folderId) => {
+                setFolderJumpId(folderId || null);
+                setActiveTab('folders');
+              }}
               currentUser={currentUser}
               planRecord={currentPlanRecord}
               onSubmitForReview={handleSubmitPlanForReview}
@@ -970,10 +1067,31 @@ export default function HomePage() {
           </div>
         )}
 
+        {/* Tab 3B: All-Levels & All-Subjects Exam SKILL Studio */}
+        {activeTab === 'exam-skill' && (
+          <div className="space-y-6">
+            <ExamSkillStudioView
+              teacherInfo={plan.teacherInfo}
+              defaultGrade={plan.generalInfo.grade}
+              defaultSubject={plan.generalInfo.subject}
+              onOpenFolders={(folderId) => {
+                setFolderJumpId(folderId || null);
+                setActiveTab('folders');
+              }}
+              onOpenExamStudio={() => {
+                setExamJumpTarget(null);
+                setActiveTab('exam-studio');
+              }}
+              onNotify={showToast}
+            />
+          </div>
+        )}
+
         {/* Tab 4: Dedicated Document Folders for Lesson Plan Writing & Exam Preparation */}
         {activeTab === 'folders' && (
           <div className="space-y-6">
             <WorkspaceFoldersView
+              key={folderJumpId || 'folders-home'}
               initialFolderId={folderJumpId}
               onOpenLessonEditor={() => setActiveTab('form')}
               onOpenExamStudio={() => {
@@ -984,6 +1102,15 @@ export default function HomePage() {
                 setExamJumpTarget({ packageId, docTab });
                 setActiveTab('exam-studio');
               }}
+              onOpenSavedLessonPlan={(savedPlan) => {
+                updatePlan(savedPlan);
+                setActiveTab('sheet');
+                showToast(
+                  'success',
+                  `បានបើកកិច្ចតែងការ៖ ${savedPlan.generalInfo.lessonTitle} (${savedPlan.generalInfo.grade})`
+                );
+              }}
+              onApplyLesson={handleApplyCurriculumLesson}
               onNotify={showToast}
             />
           </div>
@@ -1062,6 +1189,8 @@ export default function HomePage() {
           allUsers={allUsers}
           onSelectUser={handleSelectUser}
           onAddNewUser={handleAddNewUser}
+          onUpdateUsers={handleUpdateUsers}
+          onRemoveUser={handleRemoveUser}
         />
       )}
 
@@ -1079,6 +1208,7 @@ export default function HomePage() {
             showToast('info', `បានបើកកិច្ចតែងការ៖ ${viewPlan.generalInfo.lessonTitle}`);
           }}
           onUpdateUsers={handleUpdateUsers}
+          onRemoveUser={handleRemoveUser}
           onOpenSupabaseModal={() => setShowSupabaseModal(true)}
         />
       )}

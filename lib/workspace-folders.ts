@@ -4,6 +4,8 @@ import {
   deleteFileFromIndexedDB,
 } from '@/lib/document-storage';
 import { ExamPackage, toKhmerDigits } from '@/types/exam';
+import { LessonPlanData } from '@/types/lesson-plan';
+import { saveCustomResource, GradeResourceItem } from '@/lib/grade-resources';
 
 export type FolderDomain = 'lesson_plan' | 'exam_prep';
 
@@ -43,6 +45,8 @@ export interface WorkspaceFolderFile {
   examPackageId?: string;
   examDocTab?: ExamAutoDocTab;
   autoArchived?: boolean;
+  lessonPlanId?: string;
+  hasSavedLessonPlan?: boolean;
 }
 
 export interface WorkspaceFolder {
@@ -98,6 +102,76 @@ export const DEFAULT_WORKSPACE_FOLDERS: WorkspaceFolder[] = [
         subject: 'គណិតវិទ្យា',
         notes: 'បំណែងចែកកម្មវិធីសិក្សាប្រចាំឆ្នាំ ១៩០ ម៉ោង (ពិជគណិត ៣ ម៉ោង + ធរណីមាត្រ ២ ម៉ោង/សប្ដាហ៍) វិទ្យាល័យ ហ៊ុន សែន ស្គន់។',
         createdAt: '២០២៥-០៦-០១',
+        isOfficial: true,
+      },
+    ],
+  },
+  {
+    id: 'folder-lp-grade10-math-docs',
+    name: 'ឯកសារគណិតវិទ្យា ថ្នាក់ទី១០ (រួមមួយកន្លែង)',
+    domain: 'lesson_plan',
+    description:
+      'ប្រមូលផ្តុំឯកសារ PDF គណិតវិទ្យាថ្នាក់ទី១០ ទាំងអស់ដាក់ក្នុងថតតែមួយកន្លែង ងាយស្រួលបើកអាន ទាញយក និងភ្ជាប់ចូលកិច្ចតែងការបង្រៀន។',
+    grade: 'ថ្នាក់ទី១០',
+    subject: 'គណិតវិទ្យា',
+    accent: 'indigo',
+    isDefault: true,
+    createdAt: '២០២៦-១២-១៩',
+    files: [
+      {
+        id: 'wf-g10-textbook-2023-pdf',
+        title: 'សៀវភៅពុម្ព គណិតវិទ្យា ថ្នាក់ទី១០ (កែលម្អ · MoEYS ២០២៣ · ៣៥២ ទំព័រ)',
+        fileType: 'pdf',
+        fileName: 'សៀវភៅពុម្ពគណិតវិទ្យា_ថ្នាក់ទី១០_MoEYS_2023.pdf',
+        fileSize: '23.6 MB • ៣៥២ ទំព័រ (PDF)',
+        fileUrl: '/assets/aistudio/Ma.G10_3a385696.pdf',
+        grade: 'ថ្នាក់ទី១០',
+        subject: 'គណិតវិទ្យា',
+        notes:
+          'សៀវភៅពុម្ពផ្លូវការក្រសួងអប់រំ យុវជន និងកីឡា (កែលម្អ · ប្រកាសលេខ ៤៦២ អយក.ប្រក ០៥ ឧសភា ២០២៣ · ISBN 9-789-995-000-714) គ្របដណ្តប់ ៩ ជំពូក៖\n• ជំពូកទី១៖ ពហុធា (ទំ. ២) • ជំពូកទី២៖ តក្កវិទ្យា សំណុំ និងចំនួន (ទំ. ៣៦) • ជំពូកទី៣៖ សមីការនិងវិសមីការ (ទំ. ៨២)\n• ជំពូកទី៤៖ ធរណីមាត្រក្នុងប្លង់ (ទំ. ១៤៨) • ជំពូកទី៥៖ ផលធៀបត្រីកោណមាត្រ (ទំ. ១៨៤) • ជំពូកទី៦៖ អនុគមន៍ (ទំ. ២១៦)\n• ជំពូកទី៧៖ ស្ថិតិ (ទំ. ២៥២) • ជំពូកទី៨៖ វ៉ិចទ័រក្នុងប្លង់ (ទំ. ២៨២) • ជំពូកទី៩៖ ការបំប្លែងរូបក្នុងប្លង់ (ទំ. ៣១៨)\n• បន្ថែម៖ បទានុក្រម (ទំ. ៣៤២) និមិត្តសញ្ញា (ទំ. ៣៤៦) និងតារាងអនុគមន៍ត្រីកោណមាត្រ 0°–45° (ទំ. ៣៤៧–៣៤៨)។',
+        createdAt: '២០២៦-១២-១៩',
+        isOfficial: true,
+      },
+      {
+        id: 'wf-g10-textbook-2022-pdf',
+        title: 'សៀវភៅពុម្ព គណិតវិទ្យា ថ្នាក់ទី១០ (MoEYS ២០២២ · ក្របពេញ · ៣៧២ ទំព័រ)',
+        fileType: 'pdf',
+        fileName: 'សៀវភៅពុម្ពគណិតវិទ្យា_ថ្នាក់ទី១០_MoEYS_2022.pdf',
+        fileSize: '23.8 MB • ៣៧២ ទំព័រ (PDF)',
+        fileUrl: '/assets/aistudio/MathG10_5ca6675f.pdf',
+        grade: 'ថ្នាក់ទី១០',
+        subject: 'គណិតវិទ្យា',
+        notes:
+          'សៀវភៅពុម្ពផ្លូវការក្រសួងអប់រំ យុវជន និងកីឡា (បោះពុម្ពឆ្នាំ ២០២២ · ISBN 9-789-995-000-714 · មានក្របមុខ-ក្របក្រោយពេញ) គ្របដណ្តប់ ៩ ជំពូក៖\n• ជំពូកទី១៖ ពហុធា (ទំ. ២) • ជំពូកទី២៖ តក្កវិទ្យា សំណុំ និងចំនួន (ទំ. ៣៨) • ជំពូកទី៣៖ សមីការនិងវិសមីការ (ទំ. ៨៨)\n• ជំពូកទី៤៖ ធរណីមាត្រក្នុងប្លង់ (ទំ. ១៥៦) • ជំពូកទី៥៖ ផលធៀបត្រីកោណមាត្រ (ទំ. ១៩០) • ជំពូកទី៦៖ អនុគមន៍ (ទំ. ២២៤)\n• ជំពូកទី៧៖ ស្ថិតិ (ទំ. ២៦៦) • ជំពូកទី៨៖ វ៉ិចទ័រក្នុងប្លង់ (ទំ. ៣០០) • ជំពូកទី៩៖ បំលែងរូបក្នុងប្លង់ (ទំ. ៣៣៨) • បទានុក្រម (ទំ. ៣៥៧–៣៦០)។',
+        createdAt: '២០២៦-១២-១៩',
+        isOfficial: true,
+      },
+      {
+        id: 'wf-g10-logic-and-number-pdf',
+        title: 'តក្កវិទ្យា និង ចំនួន — កិច្ចការស្រាវជ្រាវ NIE ជំនាន់ទី២៤ (១៤៨ ទំព័រ)',
+        fileType: 'pdf',
+        fileName: 'គណិតវិទ្យា_ថ្នាក់ទី១០_តក្កវិទ្យានិងចំនួន.pdf',
+        fileSize: '478 KB • ១៤៨ ទំព័រ (PDF)',
+        fileUrl: '/assets/aistudio/Logic_and_Number_af4a97a1.pdf',
+        grade: 'ថ្នាក់ទី១០',
+        subject: 'គណិតវិទ្យា',
+        notes:
+          'សៀវភៅស្រាវជ្រាវវិទ្យាស្ថានជាតិអប់រំ (ឆ្នាំសិក្សា ២០១៨–២០១៩, គ្រូណែនាំ៖ ហួត សុខលឿន)៖\n• មេរៀនទី ១៖ តក្កវិទ្យា (ទំព័រ ១–៥៤) — សំណើ ឈ្នាប់តក្កវិទ្យា សមមូល ពិជគណិតសំណើ ប្រភេទសម្រាយបញ្ជាក់ អនុវត្តន៍ លំហាត់ និងដំណោះស្រាយ។\n• មេរៀនទី ២៖ ចំនួន (ទំព័រ ៥៥–១៣៧) — ចំនួនពិត រ៉ាឌីកាល់ ប្រព័ន្ធរបាប់ ចំនួនបឋម ភាពចែកដាច់ GCD/LCM Modular Arithmetic ទ្រឹស្តីបទ Fermat/Euler ទ្រឹស្តីបទសំណល់/កត្តា លំហាត់ និងដំណោះស្រាយ។',
+        createdAt: '២០២៦-១២-១៩',
+        isOfficial: true,
+      },
+      {
+        id: 'wf-g10-polynomials-ex5-7-pdf',
+        title: 'ដំណោះស្រាយលំហាត់ ជំពូក២ មេរៀនទី១ ៖ ពហុធា (លំហាត់ទី ៥, ៦ និង ៧)',
+        fileType: 'pdf',
+        fileName: 'គណិតវិទ្យា_ថ្នាក់ទី១០_ដំណោះស្រាយលំហាត់ពហុធា_លំហាត់ទី៥-៧.pdf',
+        fileSize: '331 KB • ៤ ទំព័រ (PDF)',
+        fileUrl: '/assets/aistudio/__________________________________________________5a62485d.pdf',
+        grade: 'ថ្នាក់ទី១០',
+        subject: 'គណិតវិទ្យា',
+        notes:
+          'កម្រងដំណោះស្រាយលំហាត់ពហុធា ថ្នាក់ទី១០ ពេញលេញ៖\n• លំហាត់ទី ៥ (ក–ឃ)៖ គណនាផ្ទៃក្រឡាសរុប (Sₜ) និងមាឌ (V) នៃសូលីត 3D មានវិមាត្រជាពហុធា។\n• លំហាត់ទី ៦ (ក–ច)៖ ដាក់កន្សោមពីជគណិតជាផលគុណកត្តា។\n• លំហាត់ទី ៧ (ក–ច)៖ ដាក់កន្សោមកម្រិតខ្ពស់ជាកត្តា (វិធីតាង ផលសងការ៉េ/គូប ការផ្គុំតួ និងកន្សោមដឺក្រេទី២ ពីរអថេរ)។',
+        createdAt: '២០២៦-១២-១៩',
         isOfficial: true,
       },
     ],
@@ -327,8 +401,25 @@ export function loadWorkspaceFolders(): WorkspaceFolder[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return DEFAULT_WORKSPACE_FOLDERS;
     }
-    // Ensure any newly introduced default official folders exist without overwriting user edits
-    const existingIds = new Set(parsed.map((f) => f.id));
+    // Ensure any newly introduced default official folders and official files exist without overwriting user edits
+    const defaultById = new Map(DEFAULT_WORKSPACE_FOLDERS.map((def) => [def.id, def]));
+    let didMergeFiles = false;
+    const syncedParsed = parsed.map((folder) => {
+      const def = defaultById.get(folder.id);
+      if (!def) return folder;
+      const existingFileIds = new Set(folder.files.map((file) => file.id));
+      const missingOfficialFiles = def.files.filter(
+        (file) => file.isOfficial && !existingFileIds.has(file.id)
+      );
+      if (missingOfficialFiles.length === 0) return folder;
+      didMergeFiles = true;
+      return {
+        ...folder,
+        files: [...missingOfficialFiles, ...folder.files],
+      };
+    });
+
+    const existingIds = new Set(syncedParsed.map((f) => f.id));
     const missingAutoExam = DEFAULT_WORKSPACE_FOLDERS.filter(
       (def) =>
         Object.values(EXAM_AUTO_FOLDER_IDS).includes(def.id) &&
@@ -340,11 +431,11 @@ export function loadWorkspaceFolders(): WorkspaceFolder[] {
         !existingIds.has(def.id)
     );
     if (missingAutoExam.length === 0 && missingOtherDefaults.length === 0) {
-      return parsed;
+      return didMergeFiles ? syncedParsed : parsed;
     }
     // Insert the 4 auto-archive exam folders right before the first exam_prep folder so they appear at the top
-    const firstExamIdx = parsed.findIndex((f) => f.domain === 'exam_prep');
-    const merged = [...parsed];
+    const firstExamIdx = syncedParsed.findIndex((f) => f.domain === 'exam_prep');
+    const merged = [...syncedParsed];
     if (missingAutoExam.length > 0) {
       if (firstExamIdx >= 0) {
         merged.splice(firstExamIdx, 0, ...missingAutoExam);
@@ -353,7 +444,19 @@ export function loadWorkspaceFolders(): WorkspaceFolder[] {
       }
     }
     if (missingOtherDefaults.length > 0) {
-      merged.push(...missingOtherDefaults);
+      const missingLesson = missingOtherDefaults.filter((d) => d.domain === 'lesson_plan');
+      const missingExam = missingOtherDefaults.filter((d) => d.domain !== 'lesson_plan');
+      if (missingLesson.length > 0) {
+        const textbooksIdx = merged.findIndex((f) => f.id === 'folder-lp-textbooks-curriculum');
+        if (textbooksIdx >= 0) {
+          merged.splice(textbooksIdx + 1, 0, ...missingLesson);
+        } else {
+          merged.unshift(...missingLesson);
+        }
+      }
+      if (missingExam.length > 0) {
+        merged.push(...missingExam);
+      }
     }
     return merged;
   } catch {
@@ -517,3 +620,254 @@ export async function autoArchiveExamPackageToFolders(pkg: ExamPackage): Promise
     folderIds: EXAM_AUTO_FOLDER_IDS,
   };
 }
+
+const KHMER_TO_ASCII_DIGITS: Record<string, string> = {
+  '០': '0',
+  '១': '1',
+  '២': '2',
+  '៣': '3',
+  '៤': '4',
+  '៥': '5',
+  '៦': '6',
+  '៧': '7',
+  '៨': '8',
+  '៩': '9',
+};
+
+const ASCII_TO_KHMER_GRADE_NUM: Record<number, string> = {
+  1: '១',
+  2: '២',
+  3: '៣',
+  4: '៤',
+  5: '៥',
+  6: '៦',
+  7: '៧',
+  8: '៨',
+  9: '៩',
+  10: '១០',
+  11: '១១',
+  12: '១២',
+};
+
+export function extractGradeNumFromLabel(rawGrade?: string): number | null {
+  if (!rawGrade) return null;
+  const ascii = rawGrade.replace(/[០-៩]/g, (d) => KHMER_TO_ASCII_DIGITS[d] || d);
+  const m = ascii.match(/ទី\s*(\d{1,2})/) || ascii.match(/\b(\d{1,2})\b/);
+  if (!m) return null;
+  const num = parseInt(m[1], 10);
+  return num >= 1 && num <= 12 ? num : null;
+}
+
+export function normalizeGradeFolderKey(rawGrade?: string): string {
+  const num = extractGradeNumFromLabel(rawGrade);
+  if (num && ASCII_TO_KHMER_GRADE_NUM[num]) {
+    return `ថ្នាក់ទី${ASCII_TO_KHMER_GRADE_NUM[num]}`;
+  }
+  return 'គ្រប់កម្រិតថ្នាក់';
+}
+
+export function getGradeFolderId(rawGrade?: string): string {
+  const num = extractGradeNumFromLabel(rawGrade);
+  if (num) return `folder-lp-grade-${num}`;
+  return 'folder-lp-5steps-plans';
+}
+
+export async function loadSavedLessonPlanData(fileId: string): Promise<LessonPlanData | null> {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = await getFileFromIndexedDB(`wf-lp-json-${fileId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as LessonPlanData;
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteSavedLessonPlanData(fileId: string): Promise<boolean> {
+  return deleteFileFromIndexedDB(`wf-lp-json-${fileId}`);
+}
+
+export interface SaveLessonPlanToFolderOptions {
+  title?: string;
+  grade?: string;
+  subject?: string;
+  targetFolderId?: string; // 'auto-grade' or specific folder id
+  notes?: string;
+  alsoSaveToGradeRepository?: boolean;
+}
+
+/**
+ * Exports the current LessonPlanData to a Word (.docx) binary + full editable JSON snapshot,
+ * and saves it into the user's grade-level Lesson Plan Workspace Folder (and optionally Grade Document Repository).
+ */
+export async function saveLessonPlanToGradeFolder(
+  plan: LessonPlanData,
+  options?: SaveLessonPlanToFolderOptions
+): Promise<{
+  folder: WorkspaceFolder;
+  file: WorkspaceFolderFile;
+  gradeResourceId?: string;
+}> {
+  if (typeof window === 'undefined') {
+    throw new Error('Cannot save lesson plan outside browser context');
+  }
+
+  const effectiveGrade = (options?.grade || plan.generalInfo.grade || 'ថ្នាក់ទី៧').trim();
+  const baseGrade = normalizeGradeFolderKey(effectiveGrade);
+  const gradeNum = extractGradeNumFromLabel(effectiveGrade);
+  const effectiveSubject = (options?.subject || plan.generalInfo.subject || 'គណិតវិទ្យា').trim();
+  const defaultTitle = plan.generalInfo.subTopic
+    ? `${plan.generalInfo.lessonTitle || 'កិច្ចតែងការបង្រៀន'} — ${plan.generalInfo.subTopic}`
+    : plan.generalInfo.lessonTitle || 'កិច្ចតែងការបង្រៀន ៥ ជំហាន';
+  const effectiveTitle = (options?.title || defaultTitle).trim();
+
+  const cleanSub = effectiveSubject.replace(/[/\\?%*:|"<>]/g, '_');
+  const cleanGrade = effectiveGrade.replace(/[/\\?%*:|"<>]/g, '_');
+  const cleanTopic = effectiveTitle.slice(0, 40).replace(/[/\\?%*:|"<>]/g, '_');
+  const fileName = `កិច្ចតែងការ_${cleanSub}_${cleanGrade}_${cleanTopic}.docx`;
+
+  // Generate formatted Word (.docx) MathType binary
+  const { generateStructuredLessonPlanDocx } = await import('@/lib/export-docx');
+  const docxBlob = await generateStructuredLessonPlanDocx({
+    ...plan,
+    generalInfo: {
+      ...plan.generalInfo,
+      grade: effectiveGrade,
+      subject: effectiveSubject,
+    },
+  });
+  const dataUrl = await blobToDataUrl(docxBlob);
+
+  const fileId = `wf-lp-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const storedBinary = await saveWorkspaceFileBinary(fileId, dataUrl, fileName);
+  const storedSnapshot = await saveFileToIndexedDB(
+    `wf-lp-json-${fileId}`,
+    JSON.stringify({
+      ...plan,
+      generalInfo: {
+        ...plan.generalInfo,
+        grade: effectiveGrade,
+        subject: effectiveSubject,
+      },
+    }),
+    `${fileName}.json`
+  );
+
+  const dateStr = new Date().toISOString().slice(0, 10);
+  const defaultNotes = [
+    plan.generalInfo.chapter ? `ជំពូក៖ ${plan.generalInfo.chapter}` : '',
+    plan.generalInfo.lessonTitle ? `មេរៀន៖ ${plan.generalInfo.lessonTitle}` : '',
+    plan.generalInfo.subTopic ? `ចំណងជើងរង៖ ${plan.generalInfo.subTopic}` : '',
+    plan.generalInfo.duration ? `រយៈពេល៖ ${plan.generalInfo.duration}` : '',
+    plan.teacherInfo.teacherName ? `គ្រូបង្រៀន៖ ${plan.teacherInfo.teacherName}` : '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  const newFile: WorkspaceFolderFile = {
+    id: fileId,
+    title: effectiveTitle,
+    fileType: 'doc',
+    fileName,
+    fileSize: formatByteSize(docxBlob.size),
+    hasIndexedDbFile: storedBinary,
+    grade: effectiveGrade,
+    subject: effectiveSubject,
+    notes: options?.notes?.trim() || defaultNotes,
+    createdAt: dateStr,
+    lessonPlanId: plan.id,
+    hasSavedLessonPlan: storedSnapshot,
+  };
+
+  const currentFolders = loadWorkspaceFolders();
+  let targetFolderId = options?.targetFolderId;
+
+  if (!targetFolderId || targetFolderId === 'auto-grade') {
+    targetFolderId = getGradeFolderId(effectiveGrade);
+  }
+
+  let updatedFolders = [...currentFolders];
+  let targetFolder = updatedFolders.find((f) => f.id === targetFolderId);
+
+  if (!targetFolder) {
+    // Auto-create dedicated grade-level Lesson Plan folder if missing
+    targetFolder = {
+      id: targetFolderId,
+      name: gradeNum
+        ? `កិច្ចតែងការបង្រៀន — ${baseGrade}`
+        : 'គំរូកិច្ចតែងការ ៥ ជំហាន & ស្លាយបង្រៀន',
+      domain: 'lesson_plan',
+      description: `ថតរក្សាទុកឯកសារកិច្ចតែងការបង្រៀន ៥ ជំហាន (.docx) សម្រាប់ ${baseGrade} ដើម្បីងាយស្រួលស្វែងរក ទាញយក និងបើកកែសម្រួលវិញ។`,
+      grade: baseGrade,
+      subject: 'គ្រប់មុខវិជ្ជា',
+      accent: 'emerald',
+      isDefault: false,
+      createdAt: dateStr,
+      files: [newFile],
+    };
+    const firstLpIdx = updatedFolders.findIndex((f) => f.domain === 'lesson_plan');
+    if (firstLpIdx >= 0) {
+      updatedFolders.splice(firstLpIdx, 0, targetFolder);
+    } else {
+      updatedFolders.unshift(targetFolder);
+    }
+  } else {
+    targetFolder = {
+      ...targetFolder,
+      files: [newFile, ...targetFolder.files],
+    };
+    updatedFolders = updatedFolders.map((f) =>
+      f.id === targetFolder!.id ? targetFolder! : f
+    );
+  }
+
+  saveWorkspaceFolders(updatedFolders);
+
+  // Also index in Grade Document Repository (សៀវភៅពុម្ព & ឯកសារ តាមកម្រិតថ្នាក់) so it can be found from anywhere
+  let gradeResourceId: string | undefined;
+  if (options?.alsoSaveToGradeRepository !== false) {
+    gradeResourceId = `custom-res-lp-${fileId}`;
+    const resItem: GradeResourceItem = {
+      id: gradeResourceId,
+      grade: effectiveGrade,
+      subject: effectiveSubject,
+      type: 'sample_plan',
+      title: effectiveTitle,
+      publisher: `កិច្ចតែងការរក្សាទុកដោយ៖ ${plan.teacherInfo.teacherName || 'គ្រូបង្រៀន'}`,
+      fileSize: formatByteSize(docxBlob.size),
+      fileType: 'doc',
+      fileName,
+      fileData: dataUrl,
+      hasLocalFile: true,
+      uploadedAt: dateStr,
+      year: '២០២៦',
+      samplePlanId: storedSnapshot ? `wf-lp-json-${fileId}` : undefined,
+      description:
+        options?.notes?.trim() ||
+        defaultNotes ||
+        `កិច្ចតែងការបង្រៀន ៥ ជំហាន (${effectiveGrade} • ${effectiveSubject})`,
+      sampleContent: {
+        chapters: [
+          plan.generalInfo.chapter || effectiveTitle,
+          plan.generalInfo.subTopic || '',
+        ].filter(Boolean),
+        objectivesSummary: [
+          ...(plan.objectives.knowledge || []).slice(0, 2),
+          ...(plan.objectives.skills || []).slice(0, 2),
+        ],
+        sampleExercises: (plan.steps.step4.exercises || []).slice(0, 3),
+        pedagogicalTips: [
+          `វិធីសាស្ត្រ៖ ${plan.generalInfo.methodology || 'សិស្សមជ្ឈមណ្ឌល'}`,
+        ],
+      },
+    };
+    saveCustomResource(resItem);
+  }
+
+  return {
+    folder: targetFolder,
+    file: newFile,
+    gradeResourceId,
+  };
+}
+

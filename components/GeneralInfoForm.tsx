@@ -30,6 +30,7 @@ import {
   Award,
 } from 'lucide-react';
 import { LessonPlanData, TeacherInfo, LessonGeneralInfo, DifficultyLevel } from '@/types/lesson-plan';
+import { formatLatexForPlainText } from '@/lib/utils';
 
 const DIFFICULTY_CONFIG: {
   id: DifficultyLevel;
@@ -82,6 +83,11 @@ import {
   getLessonsForGradeAndSubject,
   getDetailedSubTopicsForLesson,
   MOEYS_SCHOOL_PRESETS,
+  SUBTOPIC_SEPARATOR,
+  MAX_SUBTOPICS_PER_SESSION,
+  parseSelectedSubTopics,
+  getSubTopicLimitFromDuration,
+  getDurationForSubTopicCount,
 } from '@/lib/curriculum';
 import { Curriculum5StepSelector } from './Curriculum5StepSelector';
 import { generatePedagogicalFallbackPlan } from '@/lib/pedagogical-generator';
@@ -109,47 +115,6 @@ const COMMON_DURATIONS = [
   '១៣៥ នាទី (៣ ម៉ោងសិក្សា)',
   '១៥០ នាទី (៣ ម៉ោងសិក្សា)',
 ];
-
-const SUBTOPIC_SEPARATOR = ' | ';
-
-function khmerDigitsToAscii(str: string): string {
-  const map: Record<string, string> = {
-    '០': '0', '១': '1', '២': '2', '៣': '3', '៤': '4',
-    '៥': '5', '៦': '6', '៧': '7', '៨': '8', '៩': '9',
-  };
-  return str.replace(/[០-៩]/g, (d) => map[d] || d);
-}
-
-function getSubTopicLimitFromDuration(duration?: string): 1 | 2 | 3 {
-  if (!duration) return 1;
-  const ascii = khmerDigitsToAscii(duration);
-  if (/3\s*ម៉ោង/.test(ascii)) return 3;
-  if (/2\s*ម៉ោង/.test(ascii)) return 2;
-  const match = ascii.match(/(\d+)\s*នាទី/);
-  if (match) {
-    const mins = parseInt(match[1], 10);
-    if (mins >= 120) return 3;
-    if (mins >= 75) return 2;
-  }
-  return 1;
-}
-
-function getDurationForSubTopicCount(count: 1 | 2 | 3, currentDuration?: string): string {
-  if (getSubTopicLimitFromDuration(currentDuration) === count && currentDuration) {
-    return currentDuration;
-  }
-  if (count === 3) return '១៣៥ នាទី (៣ ម៉ោងសិក្សា)';
-  if (count === 2) return '៩០ នាទី (២ ម៉ោងសិក្សាជាប់គ្នា)';
-  return '៥០ នាទី';
-}
-
-function parseSelectedSubTopics(rawSubTopic?: string): string[] {
-  if (!rawSubTopic || !rawSubTopic.trim()) return [];
-  return rawSubTopic
-    .split(SUBTOPIC_SEPARATOR)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 const COMMON_METHODS = [
   'វិធីសាស្ត្របង្រៀនតាមបែបសហការ (Collaborative Learning)',
@@ -241,19 +206,18 @@ export function GeneralInfoForm({
     [generalInfo.subTopic]
   );
 
-  const recommendedCount: 1 | 2 | 3 = useMemo(
+  const recommendedCount: 1 | 2 = useMemo(
     () => getSubTopicLimitFromDuration(generalInfo.duration),
     [generalInfo.duration]
   );
 
-  const activeSubTopicCount: 1 | 2 | 3 = useMemo(() => {
-    if (selectedSubTopics.length >= 3) return 3;
-    if (selectedSubTopics.length === 2) return 2;
+  const activeSubTopicCount: 1 | 2 = useMemo(() => {
+    if (selectedSubTopics.length >= 2) return 2;
     return recommendedCount;
   }, [selectedSubTopics.length, recommendedCount]);
 
   const applySubTopicsAndDuration = (nextItems: string[], nextDuration?: string) => {
-    const joined = nextItems.join(SUBTOPIC_SEPARATOR);
+    const joined = nextItems.slice(0, MAX_SUBTOPICS_PER_SESSION).join(SUBTOPIC_SEPARATOR);
     const newGen: LessonGeneralInfo = {
       ...generalInfo,
       subTopic: joined,
@@ -264,7 +228,7 @@ export function GeneralInfoForm({
     onLoadPreset(updatedPlan);
   };
 
-  const handleSelectSubTopicCount = (count: 1 | 2 | 3) => {
+  const handleSelectSubTopicCount = (count: 1 | 2) => {
     setSubTopicLimitHint(null);
     const nextDuration = getDurationForSubTopicCount(count, generalInfo.duration);
     if (selectedSubTopics.length > count) {
@@ -302,9 +266,9 @@ export function GeneralInfoForm({
       applySubTopicsAndDuration(next);
       return;
     }
-    if (selectedSubTopics.length >= 3) {
+    if (selectedSubTopics.length >= MAX_SUBTOPICS_PER_SESSION) {
       setSubTopicLimitHint(
-        'ជ្រើសបានអតិបរមា ៣ ចំណងជើងរង — សូមចុចដកចេញ ១ ចំណុចមុននឹងជ្រើសបន្ថែម'
+        'ជ្រើសបានអតិបរមា ២ ចំណុច (ម្ដង ១ ចំណុច ឬ ២ ចំណុច) — សូមចុចដក ១ ចំណុចចេញមុននឹងជ្រើសបន្ថែម'
       );
       return;
     }
@@ -477,39 +441,52 @@ export function GeneralInfoForm({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                ប្រធានក្រុមបច្ចេកទេស
+                គ្រូប្រឹក្សាគរុកោសល្យ
               </label>
               <input
                 type="text"
                 value={teacherInfo.headOfTechnicalTeam || ''}
                 onChange={(e) => onChangeTeacherInfo({ headOfTechnicalTeam: e.target.value })}
-                placeholder="ឧ. អ៊ុក វណ្ណារ៉ា"
+                placeholder="ឈ្មោះគ្រូប្រឹក្សាគរុកោសល្យ (ស្រេចចិត្ត)"
                 className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                នាយក / នាយិកាសាលា
+                នាយកវិទ្យាល័យ
               </label>
               <input
                 type="text"
                 value={teacherInfo.principalName || ''}
                 onChange={(e) => onChangeTeacherInfo({ principalName: e.target.value })}
-                placeholder="ឧ. នាយកសាលា"
+                placeholder="ឈ្មោះនាយកវិទ្យាល័យ (ស្រេចចិត្ត)"
                 className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                កាលបរិច្ឆេទបង្រៀន
+                កាលបរិច្ឆេទចន្ទគតិ
+              </label>
+              <input
+                type="text"
+                value={teacherInfo.lunarDateKhmer || ''}
+                onChange={(e) => onChangeTeacherInfo({ lunarDateKhmer: e.target.value })}
+                placeholder="ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០"
+                className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                កាលបរិច្ឆេទសុរិយគតិ
               </label>
               <input
                 type="text"
                 value={teacherInfo.date}
                 onChange={(e) => onChangeTeacherInfo({ date: e.target.value })}
-                placeholder="ឧ. ថ្ងៃទី ០១ ខែ តុលា ឆ្នាំ ២០២៦"
+                placeholder="ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦"
                 className="w-full text-xs rounded-lg border border-slate-200 px-3 py-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
@@ -962,7 +939,7 @@ export function GeneralInfoForm({
                     <option value="" disabled>រើសមេរៀន</option>
                     {availableLessons.map((l) => (
                       <option key={l.id} value={l.lessonTitle}>
-                        {l.lessonTitle}
+                        {formatLatexForPlainText(l.lessonTitle)}
                       </option>
                     ))}
                   </select>
@@ -984,7 +961,7 @@ export function GeneralInfoForm({
                         : 'bg-amber-50 text-amber-800 border-amber-200'
                     }`}
                   >
-                    បានជ្រើស {selectedSubTopics.length}/3 ចំណងជើងរង
+                    បានជ្រើស {Math.min(selectedSubTopics.length, 2)}/2 ចំណងជើងរង
                   </span>
                   {availableSubTopics.length > 0 && (
                     <span className="text-[10.5px] text-sky-800 font-bold bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200">
@@ -994,18 +971,17 @@ export function GeneralInfoForm({
                 </div>
               </div>
 
-              {/* Duration-based 1 / 2 / 3 Sub-topic Quick Preset Bar */}
+              {/* Duration-based 1 or 2 Sub-topic Quick Preset Bar */}
               <div className="mb-2 flex items-center justify-between gap-2 flex-wrap bg-slate-50 border border-slate-200/90 rounded-lg px-2.5 py-1.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
                   <Clock className="w-3.5 h-3.5 text-sky-600 shrink-0" />
-                  <span>រើសរហ័សតាមរយៈពេល៖</span>
+                  <span>ជ្រើសម្ដង ១ ឬ ២ ចំណុច៖</span>
                 </div>
                 <div className="flex items-center gap-1 flex-wrap">
                   {(
                     [
-                      { count: 1 as const, label: '១ ចំណងជើង', sub: '១ ម៉ោង (៤៥–៥០នាទី)' },
-                      { count: 2 as const, label: '២ ចំណងជើង', sub: '២ ម៉ោង (៩០–១០០នាទី)' },
-                      { count: 3 as const, label: '៣ ចំណងជើង', sub: '៣ ម៉ោង (១៣៥–១៥០នាទី)' },
+                      { count: 1 as const, label: '១ ចំណុច', sub: '១ ម៉ោង (៤៥–៥០នាទី)' },
+                      { count: 2 as const, label: '២ ចំណុច', sub: '២ ម៉ោង (៩០–១០០នាទី)' },
                     ]
                   ).map((opt) => {
                     const isActive = activeSubTopicCount === opt.count;
@@ -1027,7 +1003,7 @@ export function GeneralInfoForm({
                             isActive ? 'text-sky-100' : 'text-slate-500'
                           }`}
                         >
-                          ({opt.count === 1 ? '១ម៉ោង' : opt.count === 2 ? '២ម៉ោង' : '៣ម៉ោង'})
+                          ({opt.count === 1 ? '១ម៉ោង' : '២ម៉ោង'})
                         </span>
                       </button>
                     );
@@ -1035,11 +1011,11 @@ export function GeneralInfoForm({
                 </div>
               </div>
 
-              {/* Selected Sub-topics Tags Strip (shows 1, 2, or 3 chosen items with remove button) */}
+              {/* Selected Sub-topics Tags Strip (shows 1 or 2 chosen items with remove button) */}
               {selectedSubTopics.length > 0 && (
                 <div className="mb-2 flex items-center gap-1.5 flex-wrap bg-sky-50/70 border border-sky-200/80 rounded-lg px-2.5 py-1.5">
                   <span className="text-[10.5px] font-bold text-sky-900 shrink-0">
-                    បានជ្រើស ({selectedSubTopics.length}/3)៖
+                    បានជ្រើស ({Math.min(selectedSubTopics.length, 2)}/2)៖
                   </span>
                   {selectedSubTopics.map((st, idx) => (
                     <span
@@ -1136,22 +1112,22 @@ export function GeneralInfoForm({
                 </div>
               )}
 
-              {/* Quick Clickable Multi-Select Chips (Always allows checking 1, 2, or 3 sub-topics directly) */}
+              {/* Quick Clickable Multi-Select Chips (Allows checking 1 or 2 sub-topics directly) */}
               {availableSubTopics.length > 0 && (
                 <div className="mt-2 p-2 rounded-lg bg-slate-50/70 border border-slate-200/80">
                   <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                     <span className="text-[10.5px] text-slate-600 font-semibold">
-                      ចំណុចរងរហ័ស (ចុចធីកជ្រើសបាន ១, ២ ឬ ៣ ចំណងជើងរង)៖
+                      ចំណុចរងរហ័ស (ចុចធីកជ្រើសម្ដង ១ ឬ ២ ចំណុច)៖
                     </span>
                     <span className="text-[10px] font-bold text-sky-700">
-                      បានធីក {selectedSubTopics.length} / 3
+                      បានធីក {Math.min(selectedSubTopics.length, 2)} / 2
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {(showAllSubTopics ? availableSubTopics : availableSubTopics.slice(0, 8)).map((st, idx) => {
                       const selectedOrder = selectedSubTopics.indexOf(st);
                       const isSelected = selectedOrder !== -1;
-                      const isAtCapacity = !isSelected && selectedSubTopics.length >= 3;
+                      const isAtCapacity = !isSelected && selectedSubTopics.length >= MAX_SUBTOPICS_PER_SESSION;
                       return (
                         <button
                           key={idx}

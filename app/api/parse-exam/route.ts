@@ -12,6 +12,7 @@ import {
   QuestionSource,
 } from '@/types/exam';
 import { normalizeStudentMistakeSolutions, resolveMcqOptions } from '@/lib/exam-mcq-helper';
+import { repairBrokenMultilineMath } from '@/lib/exam-math-verifier';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
@@ -23,21 +24,6 @@ const CANDIDATE_MODELS: Array<{ name: string; thinkingLevel?: ThinkingLevel }> =
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 20 MB total upload limit
 
-function repairBrokenMultilineMath(text: string): string {
-  if (!text || !text.includes('$') || !text.includes('\n')) return text;
-  return text.replace(/(?<!\$)\$(?!\$)([^$\u1780-\u17FF]+?)\$(?!\$)/g, (full, inner: string) => {
-    if (!inner.includes('\n')) return full;
-    const fixed = inner
-      .replace(
-        /([0-9a-zA-Z\)\]\}\|])[\t ]*\n+[\t ]*(?=(?:[0-9a-zA-Z\(\[\-\+]|\\(?:frac|dfrac|sqrt|sin|cos|tan|ln|log|lim|int|sum|vec|left|pi|Delta)))/g,
-        '$1 = '
-      )
-      .replace(/\s*\n+\s*/g, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-    return `$${fixed}$`;
-  });
-}
 
 function sanitizeText(raw: string): string {
   if (!raw || typeof raw !== 'string') return '';
@@ -655,10 +641,12 @@ export async function POST(req: NextRequest) {
      * **ហាមដាច់ខាតដាក់ចុះបន្ទាត់ (newline '\\n') នៅខាងក្នុង '$...$'**! រាល់កន្សោមក្នុង '$...$' ត្រូវសរសេរលើបន្ទាត់តែមួយជានិច្ច និងត្រូវសរសេរសញ្ញាប្រៀបធៀប '=', '\\ge', '\\le', '<', '>' ឱ្យច្បាស់លាស់ ហាមលុបឬរំលងសញ្ញា '=' ឬ '\\ge' ឡើយ។
      * ផ្ទៀងផ្ទាត់ចម្លើយចុងក្រោយឡើងវិញដោយជំនួសចូលសមីការ/លក្ខខណ្ឌដើមគ្រប់សំណួរ (លីមីត ដេរីវេ អាំងតេក្រាល ស្វ៊ីត កោនិក ប្រូបាប៊ីលីតេ ផ្នែករូប/គីមី)។
    - ក្នុង "solutionSteps" ត្រូវបង្ហាញដំណោះស្រាយលម្អិតជាជំហានៗ ហើយដាក់ "(ពិន្ទុ ...)" នៅចុងជំហានសំខាន់ៗ ដើម្បីឱ្យផលបូកពិន្ទុគ្រប់ជំហានស្មើនឹងពិន្ទុនៃសំណួរនោះ។
+   - សម្រាប់សំណួរមានចំណុចរង ឬលំហាត់ច្រើន (ដូចជា $A=..., B=..., C=..., D=...$ ឬ ក., ខ., គ., ឃ.)៖ **ហាមដាក់លំហាត់ទាំងអស់ចូលតែក្នុង "prompt" តែមួយជួរឡើយ!** ត្រូវបំបែកដាក់ចូល "subItems" ដោយបំពេញ "subLabel", "prompt", "points", "solutionSteps", និង "finalAnswer" ដាច់ដោយឡែកសម្រាប់លំហាត់រងនីមួយៗ ដើម្បីឱ្យប្រព័ន្ធញែកចេញជា **១ លំហាត់ = ១ ប័ណ្ណសំណួរ** បានច្បាស់លាស់។
    - **សំខាន់សម្រាប់សំណួរមានចំណុចរង (subItems ដូចជា A, B, C, D ឬ ក, ខ, គ, ឃ — ឧ. គណនាលីមីត ដេរីវេ អាំងតេក្រាល)**៖ ត្រូវធ្វើតាមគោលការណ៍ **«ធ្វើហើយមួយ ឆ្លើយមួយ»** ដោយត្រូវបំពេញ "finalAnswer" ផ្ទាល់ខ្លួនសម្រាប់ subItem នីមួយៗជានិច្ច (ឧ. "ដូចនេះ $A = -\\\\frac{1}{24}$ ។", "ដូចនេះ $B = \\\\frac{3}{2}$ ។") កុំទុកទទេ ។
    - ដាក់សន្និដ្ឋានចម្លើយចុងក្រោយច្បាស់លាស់ក្នុង "finalAnswer" (ឧ. "ដូចនេះ $x = 3$ ។")។
 
 ៣. **ប័ណ្ណសំណួរផ្លូវការ (Question Cards — ទាំងប័ណ្ណសំណួរសរសេរ និងពហុជ្រើសរើស)**:
+   - **គោលការណ៍ ១ លំហាត់ = ១ ប័ណ្ណសំណួរ**៖ លំហាត់នីមួយៗ (ឬ subItem នីមួយៗ) ត្រូវមានដំណោះស្រាយត្រឹមត្រូវ ១ និងជម្រើសប្រហែល/គិតច្រឡំរបស់សិស្ស ៣ ផ្ទាល់ខ្លួន។
    - **សម្រាប់គ្រប់សំណួរទាំងអស់ (ទាំង format="essay" ប័ណ្ណសំណួរសរសេរ និង format="mcq")** ៖
      * ត្រូវបំពេញ "studentMistakeSolutions" ចំនួន **៣ របៀបដោះស្រាយច្រឡំរបស់សិស្ស** (មិនមែនជា QCM ទេ — គឺជារបៀបគណនាច្រឡំជាក់ស្តែងរបស់សិស្ស ៣ ផ្សេងគ្នា រួមជាមួយរបៀបដោះស្រាយត្រឹមត្រូវ ១ ក្នុង solutionSteps សរុបជា ៤ របៀប) ដោយរបៀបច្រឡំនីមួយៗត្រូវមាន៖
        - "wrongAnswer": ចម្លើយច្រឡំដែលសិស្សគណនាបាន (LaTeX ក្នុង $...$)

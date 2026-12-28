@@ -45,10 +45,22 @@ import {
   Redo2,
   CheckCheck,
   Pencil,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Save,
+  FolderCheck,
 } from 'lucide-react';
 import { generateStandaloneLessonPlanHTML, generateStandaloneWordDoc, downloadFile } from '@/lib/export-html';
 import { downloadLessonPlanDocx } from '@/lib/export-docx';
-import { LessonPlanData, Step3Exercise, Step3Activity } from '@/types/lesson-plan';
+import { LessonPlanData, LessonGeneralInfo, Step3Exercise, Step3Activity } from '@/types/lesson-plan';
+import {
+  saveLessonPlanToGradeFolder,
+  loadWorkspaceFolders,
+  normalizeGradeFolderKey,
+  WorkspaceFolder,
+} from '@/lib/workspace-folders';
 import {
   getStepIllustrations,
   AVAILABLE_DIAGRAMS_CATALOG,
@@ -63,8 +75,22 @@ import { MathText, MathToolbar } from '@/components/MathText';
 import { PrintPdfModal } from '@/components/PrintPdfModal';
 import { UserProfile, ManagedLessonPlanRecord } from '@/types/auth';
 import { LessonDrawingCanvas } from '@/components/LessonDrawingCanvas';
-import { generateTailoredStep4Package, syncExercisesToTeacherAndStudent } from '@/lib/pedagogical-generator';
+import {
+  generatePedagogicalFallbackPlan,
+  generateTailoredStep4Package,
+  syncExercisesToTeacherAndStudent,
+} from '@/lib/pedagogical-generator';
 import { generateConcreteMathContent } from '@/lib/presets-math-all-grades';
+import { sanitizeLessonPlanText } from '@/lib/exam-math-verifier';
+import {
+  getLessonsForGradeAndSubject,
+  getDetailedSubTopicsForLesson,
+  SUBTOPIC_SEPARATOR,
+  MAX_SUBTOPICS_PER_SESSION,
+  parseSelectedSubTopics,
+  getSubTopicLimitFromDuration,
+  getDurationForSubTopicCount,
+} from '@/lib/curriculum';
 
 export interface HistoryLogEntry {
   id: string;
@@ -79,6 +105,12 @@ export interface HistoryLogEntry {
   planSnapshot: LessonPlanData;
 }
 
+let historyIdCounter = 0;
+function nextHistoryEntryId(ms: number): string {
+  historyIdCounter += 1;
+  return `hist-${ms}-${historyIdCounter}`;
+}
+
 interface LessonSheetViewProps {
   plan: LessonPlanData;
   onUpdatePlan: (updated: LessonPlanData) => void;
@@ -91,6 +123,7 @@ interface LessonSheetViewProps {
   onApprovePlan?: (feedback?: string) => void;
   onOpenFolderModal?: () => void;
   onOpenDocumentRepository?: (grade?: string) => void;
+  onOpenWorkspaceFolders?: (folderId?: string) => void;
 }
 
 export function LessonSheetView({
@@ -105,6 +138,7 @@ export function LessonSheetView({
   onApprovePlan,
   onOpenFolderModal,
   onOpenDocumentRepository,
+  onOpenWorkspaceFolders,
 }: LessonSheetViewProps) {
   const [isEditable, setIsEditable] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -119,8 +153,11 @@ export function LessonSheetView({
   const [isGeneratingAiDiagram, setIsGeneratingAiDiagram] = useState<boolean>(false);
   const [aiDiagramError, setAiDiagramError] = useState<string | null>(null);
   const [aiDiagramSuccess, setAiDiagramSuccess] = useState<boolean>(false);
+  const [aiDiagramSource, setAiDiagramSource] = useState<'ai' | 'local' | null>(null);
   const [diagramFeedback, setDiagramFeedback] = useState<string | null>(null);
-  const [aiDiagramFocusStyle, setAiDiagramFocusStyle] = useState<'auto' | 'formula' | 'flow' | 'experiment' | 'compare'>('auto');
+  const [aiDiagramFocusStyle, setAiDiagramFocusStyle] = useState<
+    'auto' | 'geometry' | 'group_work' | 'formula' | 'flow' | 'experiment' | 'compare'
+  >('auto');
   const [aiDiagramCustomNote, setAiDiagramCustomNote] = useState<string>('');
   const [catalogSubjectFilter, setCatalogSubjectFilter] = useState<string>('all');
   const [uploadFileName, setUploadFileName] = useState<string>('');
@@ -132,6 +169,78 @@ export function LessonSheetView({
   const [showMathToolbar, setShowMathToolbar] = useState<boolean>(false);
   const [isExportingDocx, setIsExportingDocx] = useState<boolean>(false);
   const [docxToast, setDocxToast] = useState<string | null>(null);
+  const [showStep3SubTopicPicker, setShowStep3SubTopicPicker] = useState<boolean>(false);
+  const [step3SubTopicHint, setStep3SubTopicHint] = useState<string | null>(null);
+
+  // Save Lesson Plan to Grade-Level File Modal State
+  const [showSaveToGradeModal, setShowSaveToGradeModal] = useState<boolean>(false);
+  const [saveFileTitle, setSaveFileTitle] = useState<string>('');
+  const [saveFileGrade, setSaveFileGrade] = useState<string>('ថ្នាក់ទី៧');
+  const [saveFileSubject, setSaveFileSubject] = useState<string>('គណិតវិទ្យា');
+  const [saveTargetFolderId, setSaveTargetFolderId] = useState<string>('auto-grade');
+  const [saveFileNotes, setSaveFileNotes] = useState<string>('');
+  const [availableLessonFolders, setAvailableLessonFolders] = useState<WorkspaceFolder[]>([]);
+  const [isSavingToGradeFolder, setIsSavingToGradeFolder] = useState<boolean>(false);
+  const [savedToGradeResult, setSavedToGradeResult] = useState<{
+    folderId: string;
+    folderName: string;
+    fileName: string;
+    grade: string;
+  } | null>(null);
+
+  const openSaveToGradeModal = () => {
+    const g = plan.generalInfo?.grade || 'ថ្នាក់ទី៧';
+    const s = plan.generalInfo?.subject || 'គណិតវិទ្យា';
+    const defaultTitle = plan.generalInfo?.subTopic
+      ? `${plan.generalInfo.lessonTitle || 'កិច្ចតែងការបង្រៀន'} — ${plan.generalInfo.subTopic}`
+      : plan.generalInfo?.lessonTitle || 'កិច្ចតែងការបង្រៀន ៥ ជំហាន';
+    const defaultNotes = [
+      plan.generalInfo?.chapter ? `ជំពូក៖ ${plan.generalInfo.chapter}` : '',
+      plan.generalInfo?.duration ? `រយៈពេល៖ ${plan.generalInfo.duration}` : '',
+      plan.teacherInfo?.teacherName ? `គ្រូបង្រៀន៖ ${plan.teacherInfo.teacherName}` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ');
+
+    setSaveFileTitle(defaultTitle);
+    setSaveFileGrade(g);
+    setSaveFileSubject(s);
+    setSaveTargetFolderId('auto-grade');
+    setSaveFileNotes(defaultNotes);
+    setAvailableLessonFolders(loadWorkspaceFolders().filter((f) => f.domain === 'lesson_plan'));
+    setSavedToGradeResult(null);
+    setShowSaveToGradeModal(true);
+  };
+
+  const handleConfirmSaveToGradeFolder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saveFileTitle.trim() || isSavingToGradeFolder) return;
+    setIsSavingToGradeFolder(true);
+    try {
+      const res = await saveLessonPlanToGradeFolder(plan, {
+        title: saveFileTitle.trim(),
+        grade: saveFileGrade,
+        subject: saveFileSubject,
+        targetFolderId: saveTargetFolderId,
+        notes: saveFileNotes,
+        alsoSaveToGradeRepository: true,
+      });
+      setSavedToGradeResult({
+        folderId: res.folder.id,
+        folderName: res.folder.name,
+        fileName: res.file.fileName || res.file.title,
+        grade: res.file.grade || saveFileGrade,
+      });
+      setDocxToast(`✅ បានរក្សាទុកកិច្ចតែងការចូល File «${res.folder.name}» រួចរាល់!`);
+      setTimeout(() => setDocxToast(null), 4000);
+    } catch (err) {
+      console.error('Save lesson plan to grade folder error:', err);
+      setDocxToast('❌ មានបញ្ហាក្នុងការរក្សាទុកកិច្ចតែងការ សូមសាកល្បងម្តងទៀត');
+      setTimeout(() => setDocxToast(null), 3500);
+    } finally {
+      setIsSavingToGradeFolder(false);
+    }
+  };
 
   // History Log, Undo & Redo state
   const [history, setHistory] = useState<HistoryLogEntry[]>(() => [
@@ -152,25 +261,30 @@ export function LessonSheetView({
   const [showHistoryDrawer, setShowHistoryDrawer] = useState<boolean>(false);
   const [historyToast, setHistoryToast] = useState<string | null>(null);
 
+  const DEFAULT_LUNAR_DATE = 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០';
+  const DEFAULT_SOLAR_DATE = 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦';
+
   // Signatures quick-edit modal state
   const [showSignaturesModal, setShowSignaturesModal] = useState<boolean>(false);
   const [tempPrincipalName, setTempPrincipalName] = useState<string>('');
   const [tempTechnicalTeamHead, setTempTechnicalTeamHead] = useState<string>('');
   const [tempTeacherName, setTempTeacherName] = useState<string>('');
   const [tempSchoolName, setTempSchoolName] = useState<string>('');
+  const [tempLunarDate, setTempLunarDate] = useState<string>('');
   const [tempDate, setTempDate] = useState<string>('');
 
   const openSignaturesModal = () => {
-    setTempPrincipalName(plan.teacherInfo.principalName || 'នាយកសាលា');
-    setTempTechnicalTeamHead(plan.teacherInfo.headOfTechnicalTeam || 'អ៊ុក វណ្ណារ៉ា');
-    setTempTeacherName(plan.teacherInfo.teacherName || 'សាន វិចិត្រ');
+    setTempPrincipalName(plan.teacherInfo.principalName || '');
+    setTempTechnicalTeamHead(plan.teacherInfo.headOfTechnicalTeam || '');
+    setTempTeacherName(plan.teacherInfo.teacherName || '');
     setTempSchoolName(plan.teacherInfo.schoolName || 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)');
-    setTempDate(plan.teacherInfo.date || 'ថ្ងៃទី ០៨ ខែ តុលា ឆ្នាំ ២០២៦');
+    setTempLunarDate(plan.teacherInfo.lunarDateKhmer || DEFAULT_LUNAR_DATE);
+    setTempDate(plan.teacherInfo.date || DEFAULT_SOLAR_DATE);
     setShowSignaturesModal(true);
   };
 
   const saveSignaturesModal = () => {
-    setPendingAction(`កែសម្រួលហត្ថលេខា ៣ ភាគី (នាយក, ប្រធានក្រុម, គ្រូ)`);
+    setPendingAction(`កែសម្រួលកាលបរិច្ឆេទ និងហត្ថលេខា ៣ ភាគី`);
     onUpdatePlan({
       ...plan,
       teacherInfo: {
@@ -179,11 +293,12 @@ export function LessonSheetView({
         headOfTechnicalTeam: tempTechnicalTeamHead,
         teacherName: tempTeacherName,
         schoolName: tempSchoolName,
+        lunarDateKhmer: tempLunarDate,
         date: tempDate,
       },
     });
     setShowSignaturesModal(false);
-    setHistoryToast('🎉 បានរក្សាទុកការកែប្រែឈ្មោះហត្ថលេខាទាំង ៣ ជោគជ័យ!');
+    setHistoryToast('🎉 បានរក្សាទុកការកែប្រែកាលបរិច្ឆេទ និងហត្ថលេខាជោគជ័យ!');
     setTimeout(() => setHistoryToast(null), 3000);
   };
 
@@ -220,7 +335,7 @@ export function LessonSheetView({
       const dateStr = now.toLocaleDateString('km-KH') || now.toLocaleDateString();
 
       const newEntry: HistoryLogEntry = {
-        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: nextHistoryEntryId(now.getTime()),
         timestamp: timeStr,
         dateStr,
         title: action.title,
@@ -330,6 +445,163 @@ export function LessonSheetView({
     plan;
 
   const isMathSubject = (generalInfo?.subject || '').includes('គណិត');
+
+  // Available detailed sub-topics for current lesson (for 1-or-2 point selector in Step 3)
+  const step3AvailableSubTopics = useMemo(() => {
+    const lessons = getLessonsForGradeAndSubject(generalInfo.grade || '', generalInfo.subject || '');
+    const title = generalInfo.lessonTitle || '';
+    const chapter = generalInfo.chapter || '';
+    const matchedLesson =
+      lessons.find((l) => l.lessonTitle === title) ||
+      lessons.find((l) => title && (l.lessonTitle.includes(title) || title.includes(l.lessonTitle))) ||
+      lessons.find((l) => chapter && l.chapter === chapter) ||
+      lessons[0] ||
+      null;
+    return getDetailedSubTopicsForLesson(
+      matchedLesson,
+      generalInfo.lessonTitle,
+      generalInfo.grade,
+      generalInfo.subject
+    );
+  }, [generalInfo.grade, generalInfo.subject, generalInfo.lessonTitle, generalInfo.chapter]);
+
+  const step3SelectedSubTopics = useMemo(
+    () => parseSelectedSubTopics(generalInfo.subTopic),
+    [generalInfo.subTopic]
+  );
+
+  const step3SubTopicCount: 1 | 2 =
+    step3SelectedSubTopics.length >= 2
+      ? 2
+      : step3SelectedSubTopics.length === 1
+      ? 1
+      : getSubTopicLimitFromDuration(generalInfo.duration);
+
+  const applyStep3SubTopics = (
+    nextItems: string[],
+    nextDuration?: string,
+    actionLabel?: string
+  ) => {
+    const cleaned = Array.from(new Set(nextItems.map((s) => s.trim()).filter(Boolean))).slice(
+      0,
+      MAX_SUBTOPICS_PER_SESSION
+    );
+    if (cleaned.length === 0) return;
+    const joined = cleaned.join(SUBTOPIC_SEPARATOR);
+    const nextGeneralInfo: LessonGeneralInfo = {
+      ...generalInfo,
+      subTopic: joined,
+      ...(nextDuration ? { duration: nextDuration } : {}),
+    };
+    const refreshed = generatePedagogicalFallbackPlan(teacherInfo, nextGeneralInfo);
+    setPendingAction(
+      actionLabel || `ប្តូរចំណងជើងរង (${cleaned.length} ចំណុច)`,
+      'manual'
+    );
+    onUpdatePlan({
+      ...refreshed,
+      materials: plan.materials,
+      documentFolder: plan.documentFolder,
+    });
+  };
+
+  const handleStep3SelectCount = (count: 1 | 2) => {
+    setStep3SubTopicHint(null);
+    const nextDuration = getDurationForSubTopicCount(count, generalInfo?.duration);
+    if (step3SelectedSubTopics.length > count) {
+      applyStep3SubTopics(
+        step3SelectedSubTopics.slice(0, count),
+        nextDuration,
+        `កំណត់ចំណងជើងរង ${count} ចំណុច`
+      );
+      return;
+    }
+    if (step3SelectedSubTopics.length < count && step3AvailableSubTopics.length > 0) {
+      const firstItem = step3SelectedSubTopics[0];
+      const startIdx = firstItem ? Math.max(0, step3AvailableSubTopics.indexOf(firstItem)) : 0;
+      const merged = firstItem ? [firstItem] : [];
+      for (let i = startIdx; i < step3AvailableSubTopics.length && merged.length < count; i++) {
+        if (!merged.includes(step3AvailableSubTopics[i])) {
+          merged.push(step3AvailableSubTopics[i]);
+        }
+      }
+      for (let i = 0; i < step3AvailableSubTopics.length && merged.length < count; i++) {
+        if (!merged.includes(step3AvailableSubTopics[i])) {
+          merged.push(step3AvailableSubTopics[i]);
+        }
+      }
+      applyStep3SubTopics(merged, nextDuration, `កំណត់ចំណងជើងរង ${count} ចំណុច`);
+      return;
+    }
+    if (step3SelectedSubTopics.length > 0) {
+      applyStep3SubTopics(
+        step3SelectedSubTopics,
+        nextDuration,
+        `កំណត់ចំណងជើងរង ${count} ចំណុច`
+      );
+    } else if (step3AvailableSubTopics.length > 0) {
+      applyStep3SubTopics(
+        step3AvailableSubTopics.slice(0, count),
+        nextDuration,
+        `កំណត់ចំណងជើងរង ${count} ចំណុច`
+      );
+    }
+  };
+
+  const handleStep3ToggleSubTopic = (st: string) => {
+    setStep3SubTopicHint(null);
+    const existingIdx = step3SelectedSubTopics.indexOf(st);
+    if (existingIdx !== -1) {
+      if (step3SelectedSubTopics.length <= 1) {
+        setStep3SubTopicHint('ត្រូវរក្សាយ៉ាងតិច ១ ចំណុច (អាចជ្រើសម្ដង ១ ឬ ២ ចំណុច)');
+        return;
+      }
+      const next = step3SelectedSubTopics.filter((item) => item !== st);
+      const nextDuration = getDurationForSubTopicCount(
+        next.length >= 2 ? 2 : 1,
+        generalInfo?.duration
+      );
+      applyStep3SubTopics(next, nextDuration);
+      return;
+    }
+    if (step3SelectedSubTopics.length >= MAX_SUBTOPICS_PER_SESSION) {
+      setStep3SubTopicHint(
+        'ជ្រើសបានអតិបរមា ២ ចំណុច (ម្ដង ១ ចំណុច ឬ ២ ចំណុច) — សូមចុចដក ១ ចំណុចចេញមុននឹងជ្រើសបន្ថែម'
+      );
+      return;
+    }
+    const next = [...step3SelectedSubTopics, st];
+    const nextDuration = getDurationForSubTopicCount(
+      next.length >= 2 ? 2 : 1,
+      generalInfo?.duration
+    );
+    applyStep3SubTopics(next, nextDuration);
+  };
+
+  const handleStep3StepThrough = (direction: -1 | 1) => {
+    setStep3SubTopicHint(null);
+    if (step3AvailableSubTopics.length <= 1) return;
+    const count: 1 | 2 = step3SelectedSubTopics.length >= 2 ? 2 : 1;
+    const total = step3AvailableSubTopics.length;
+    const currentAnchor = step3SelectedSubTopics[0];
+    const currentIdx = currentAnchor ? step3AvailableSubTopics.indexOf(currentAnchor) : 0;
+    const safeIdx = currentIdx >= 0 ? currentIdx : 0;
+    const nextStartIdx =
+      direction === 1
+        ? (safeIdx + count) % total
+        : (safeIdx - count + total) % total;
+    const picked: string[] = [];
+    for (let offset = 0; offset < Math.min(count, total); offset++) {
+      const candidate = step3AvailableSubTopics[(nextStartIdx + offset) % total];
+      if (!picked.includes(candidate)) picked.push(candidate);
+    }
+    const nextDuration = getDurationForSubTopicCount(count, generalInfo?.duration);
+    applyStep3SubTopics(
+      picked,
+      nextDuration,
+      `ប្តូរចំណងជើងរង${direction === 1 ? 'បន្ទាប់' : 'មុន'} (${picked.length} ចំណុច)`
+    );
+  };
 
   const fullLessonTopicStr = (
     (generalInfo?.subject || '') + ' ' +
@@ -944,12 +1216,22 @@ export function LessonSheetView({
     }
   };
 
-  // Generate AI diagram strictly tailored to current lesson content and activity
-  const handleGenerateAiDiagram = async () => {
+  // Generate AI diagram/illustration strictly tailored to current lesson content and activity
+  const handleGenerateAiDiagram = async (overrides?: {
+    customNote?: string;
+    focusStyle?: 'auto' | 'geometry' | 'group_work' | 'formula' | 'flow' | 'experiment' | 'compare';
+  }) => {
     if (!imageModalStep) return;
+    const activeFocusStyle = overrides?.focusStyle ?? aiDiagramFocusStyle;
+    const activeCustomNote = (overrides?.customNote ?? aiDiagramCustomNote).trim();
+    if (overrides?.focusStyle !== undefined) setAiDiagramFocusStyle(overrides.focusStyle);
+    if (overrides?.customNote !== undefined) setAiDiagramCustomNote(overrides.customNote);
+
+    setImageModalTab('ai');
     setIsGeneratingAiDiagram(true);
     setAiDiagramError(null);
     setAiDiagramSuccess(false);
+    setAiDiagramSource(null);
     const detail = getStepFullDetail(imageModalStep);
 
     try {
@@ -973,8 +1255,8 @@ export function LessonSheetView({
           exerciseHint: detail.exerciseHint,
           materials: materials?.teacherMaterials?.concat(materials?.studentMaterials || []).join(', ') || '',
           objectives: objectives.knowledge,
-          focusStyle: aiDiagramFocusStyle,
-          customNote: aiDiagramCustomNote.trim(),
+          focusStyle: activeFocusStyle,
+          customNote: activeCustomNote,
         }),
       });
       const data = await res.json();
@@ -982,20 +1264,31 @@ export function LessonSheetView({
         setTempImageUrl(data.dataUri);
         const caption =
           data.caption ||
-          `ដ្យាក្រាមគរុកោសល្យ៖ ${detail.activityTitle} (${generalInfo.subTopic || generalInfo.lessonTitle})`;
+          `រូបភាព និងដ្យាក្រាមមេរៀន៖ ${activeCustomNote || generalInfo.subTopic || generalInfo.lessonTitle}`;
         setTempImageCaption(caption);
         setDrawingInitialImg(data.dataUri);
         setDrawingInitialCaption(caption);
         setAiDiagramSuccess(true);
+        setAiDiagramSource(data.isAiGenerated ? 'ai' : 'local');
+        if (data.isFallback && data.note) {
+          setAiDiagramError(data.note);
+        }
+        setDiagramFeedback(
+          data.isAiGenerated
+            ? 'បានបង្កើតរូបភាពដោយ AI ត្រូវនឹងខ្លឹមសារមេរៀន!'
+            : 'បានបង្កើតរូបភាពគរុកោសល្យត្រូវនឹងខ្លឹមសារមេរៀន!'
+        );
+        setTimeout(() => setDiagramFeedback(null), 3500);
       } else {
-        // Fallback to intelligent activity-matched diagram engine
         resetToDefaultDiagram();
-        setAiDiagramError(data.error || 'មិនអាចភ្ជាប់ AI បាន — ប្រព័ន្ធបានប្តូរទៅដ្យាក្រាមគរុកោសល្យឆ្លាតវៃតាមសកម្មភាព');
+        setAiDiagramSource('local');
+        setAiDiagramError(data.error || 'មិនអាចភ្ជាប់ AI បាន — ប្រព័ន្ធបានបង្កើតដ្យាក្រាមគរុកោសល្យតាមមេរៀន');
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('AI Diagram error:', err);
       resetToDefaultDiagram();
-      setAiDiagramError('ការតភ្ជាប់ទៅកាន់ AI មានបញ្ហា — បានប្តូរទៅដ្យាក្រាមគរុកោសល្យឆ្លាតវៃតាមសកម្មភាព');
+      setAiDiagramSource('local');
+      setAiDiagramError('ការតភ្ជាប់ទៅកាន់ AI មានបញ្ហា — បានបង្កើតដ្យាក្រាមគរុកោសល្យតាមមេរៀន');
     } finally {
       setIsGeneratingAiDiagram(false);
     }
@@ -1965,6 +2258,17 @@ IV. ការវាយតម្លៃ
             <span>បោះពុម្ព / PDF</span>
           </button>
 
+          {/* Save Lesson Plan to Grade-Level File Button */}
+          <button
+            type="button"
+            onClick={openSaveToGradeModal}
+            title={`រក្សាទុកកិច្ចតែងការនេះចូល File តាមកម្រិតថ្នាក់ (${plan.generalInfo.grade || 'ទី១–១២'}) ដើម្បីងាយស្រួលស្វែងរក និងបើកប្រើវិញ`}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 shadow-xs transition active:scale-95 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>រក្សាទុកចូល File តាមថ្នាក់</span>
+          </button>
+
           {/* Grade-Level MoEYS Textbook & Reference Documents Repository Button */}
           {onOpenDocumentRepository && (
             <button
@@ -2329,7 +2633,9 @@ IV. ការវាយតម្លៃ
                 className="font-bold text-sky-900 border-b border-dashed border-sky-400 focus:outline-none w-3/4 ml-1"
               />
             ) : (
-              <span className="font-bold text-sky-900">{generalInfo.subTopic}</span>
+              <span className="font-bold text-sky-900">
+                <MathText text={sanitizeLessonPlanText(generalInfo.subTopic)} />
+              </span>
             )}
           </div>
           <div>
@@ -3214,10 +3520,189 @@ IV. ការវាយតម្លៃ
                           {generalInfo.chapter ? `${generalInfo.chapter}៖ ${generalInfo.lessonTitle}` : generalInfo.lessonTitle}
                         </div>
                         {generalInfo.subTopic && (
-                          <div className="font-bold text-xs text-sky-950 mt-0.5">
-                            {generalInfo.subTopic}
+                          <div className="font-bold text-xs text-sky-950 mt-0.5 space-y-0.5">
+                            {step3SelectedSubTopics.length > 1 ? (
+                              step3SelectedSubTopics.slice(0, MAX_SUBTOPICS_PER_SESSION).map((st, idx) => (
+                                <div key={`${st}-${idx}`} className="leading-relaxed">
+                                  <MathText text={sanitizeLessonPlanText(st)} />
+                                </div>
+                              ))
+                            ) : (
+                              <MathText text={sanitizeLessonPlanText(generalInfo.subTopic)} />
+                            )}
                           </div>
                         )}
+
+                        {/* Interactive 1-or-2 Sub-point Switcher & Inline Picker (no-print) */}
+                        <div className="no-print mt-1.5 flex flex-wrap items-center justify-center gap-1.5">
+                          <span className="text-[10.5px] font-semibold text-slate-600">
+                            ចំណងជើងរង៖
+                          </span>
+                          <div className="inline-flex items-center rounded-lg border border-sky-200 bg-white p-0.5 shadow-2xs">
+                            <button
+                              type="button"
+                              onClick={() => handleStep3SelectCount(1)}
+                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition cursor-pointer ${
+                                step3SubTopicCount === 1
+                                  ? 'bg-sky-600 text-white shadow-2xs'
+                                  : 'text-slate-700 hover:bg-sky-50'
+                              }`}
+                              title="បង្ហាញ និងបង្រៀនម្ដង ១ ចំណុច"
+                            >
+                              ១ ចំណុច
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStep3SelectCount(2)}
+                              className={`px-2 py-0.5 rounded-md text-[10.5px] font-bold transition cursor-pointer ${
+                                step3SubTopicCount === 2
+                                  ? 'bg-sky-600 text-white shadow-2xs'
+                                  : 'text-slate-700 hover:bg-sky-50'
+                              }`}
+                              title="បង្ហាញ និងបង្រៀនម្ដង ២ ចំណុច"
+                            >
+                              ២ ចំណុច
+                            </button>
+                          </div>
+
+                          {step3AvailableSubTopics.length > 1 && (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleStep3StepThrough(-1)}
+                                className="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-300 text-[10.5px] font-semibold text-slate-700 inline-flex items-center gap-0.5 transition cursor-pointer"
+                                title="ទៅចំណុចរងមុន"
+                              >
+                                <ChevronLeft className="w-3 h-3" />
+                                <span>មុន</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStep3StepThrough(1)}
+                                className="px-1.5 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-300 text-[10.5px] font-semibold text-slate-700 inline-flex items-center gap-0.5 transition cursor-pointer"
+                                title="ប្តូរទៅចំណុចរងបន្ទាប់"
+                              >
+                                <span>បន្ទាប់</span>
+                                <ChevronRight className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStep3SubTopicHint(null);
+                              setShowStep3SubTopicPicker((prev) => !prev);
+                            }}
+                            className={`px-2 py-0.5 rounded-md border text-[10.5px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                              showStep3SubTopicPicker
+                                ? 'bg-sky-100 text-sky-900 border-sky-400'
+                                : 'bg-white text-sky-800 border-sky-300 hover:bg-sky-50'
+                            }`}
+                            title="ជ្រើសរើសចំណុចរងលម្អិត (១ ឬ ២ ចំណុច)"
+                          >
+                            <Layers className="w-3 h-3 text-sky-600" />
+                            <span>
+                              ជ្រើសចំណុចរង ({Math.min(step3SelectedSubTopics.length || 1, 2)}/2)
+                            </span>
+                            {showStep3SubTopicPicker ? (
+                              <ChevronUp className="w-3 h-3" />
+                            ) : (
+                              <ChevronDown className="w-3 h-3" />
+                            )}
+                          </button>
+                        </div>
+
+                        {step3SubTopicHint && (
+                          <div className="no-print mt-1.5 max-w-xl mx-auto text-[10.5px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1 flex items-center justify-between gap-2 text-left">
+                            <span>{step3SubTopicHint}</span>
+                            <button
+                              type="button"
+                              onClick={() => setStep3SubTopicHint(null)}
+                              className="text-amber-600 hover:text-amber-900 cursor-pointer shrink-0"
+                              aria-label="បិទ"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+
+                        {showStep3SubTopicPicker && (
+                          <div className="no-print mt-2 max-w-3xl mx-auto w-full bg-white border border-sky-300 rounded-xl p-2.5 shadow-sm text-left">
+                            <div className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-100">
+                              <span className="text-[11px] font-bold text-sky-900 flex items-center gap-1.5">
+                                <Layers className="w-3.5 h-3.5 text-sky-600" />
+                                <span>
+                                  ជ្រើសចំណងជើងរងម្ដង ១ ចំណុច ឬ ២ ចំណុច ({Math.min(step3SelectedSubTopics.length, 2)}/2)
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setShowStep3SubTopicPicker(false)}
+                                className="text-slate-400 hover:text-slate-700 cursor-pointer p-0.5 rounded"
+                                aria-label="បិទផ្ទាំងជ្រើសចំណងជើងរង"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {step3AvailableSubTopics.length > 0 && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-2">
+                                {step3AvailableSubTopics.map((st, idx) => {
+                                  const pickedOrder = step3SelectedSubTopics.indexOf(st);
+                                  const isSelected = pickedOrder !== -1;
+                                  const isAtCap =
+                                    !isSelected && step3SelectedSubTopics.length >= MAX_SUBTOPICS_PER_SESSION;
+                                  return (
+                                    <button
+                                      key={idx}
+                                      type="button"
+                                      onClick={() => handleStep3ToggleSubTopic(st)}
+                                      className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border text-[11px] text-left transition cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-sky-600 text-white border-sky-700 font-bold shadow-2xs'
+                                          : isAtCap
+                                          ? 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-amber-50 hover:border-amber-300 hover:text-amber-800'
+                                          : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:bg-sky-50 hover:border-sky-300'
+                                      }`}
+                                      title={st}
+                                    >
+                                      <span
+                                        className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-extrabold shrink-0 border ${
+                                          isSelected
+                                            ? 'bg-white text-sky-700 border-white'
+                                            : 'bg-white text-slate-500 border-slate-300'
+                                        }`}
+                                      >
+                                        {isSelected ? pickedOrder + 1 : idx + 1}
+                                      </span>
+                                      <span className="line-clamp-2 leading-snug">{st}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
+                              <span className="text-[10.5px] font-semibold text-slate-600 shrink-0">
+                                កែអក្សរផ្ទាល់៖
+                              </span>
+                              <input
+                                type="text"
+                                value={generalInfo.subTopic}
+                                onChange={(e) =>
+                                  onUpdatePlan({
+                                    ...plan,
+                                    generalInfo: { ...generalInfo, subTopic: e.target.value },
+                                  })
+                                }
+                                className="flex-1 text-[11px] rounded-md border border-slate-200 px-2 py-1 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 font-medium"
+                                placeholder="វាយបញ្ចូលចំណងជើងរង..."
+                              />
+                            </div>
+                          </div>
+                        )}
+
                         <div className="text-[11px] text-slate-600 mt-1">
                           (វិធីសាស្ត្រ៖ {generalInfo.methodology} | យុទ្ធវិធី៖ {generalInfo.strategy})
                         </div>
@@ -3514,7 +3999,7 @@ IV. ការវាយតម្លៃ
                             className="w-full border rounded p-1 text-xs"
                           />
                         ) : (
-                          <MathText text={act.teacherActivity} />
+                          <MathText text={sanitizeLessonPlanText(act.teacherActivity)} />
                         )}
 
                         {/* Teacher Question Box for Step 3 Activity (matching red box design) */}
@@ -3523,7 +4008,9 @@ IV. ការវាយតម្លៃ
                             <div className="flex items-center justify-between gap-1 pb-1 border-b border-amber-300/80 font-bold text-amber-950">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-amber-700 font-bold text-sm">👨‍🏫</span>
-                                <span>ប្រធានលំហាត់ដែលគ្រូដាក់ ({actEx.title})</span>
+                                <span>
+                                  ប្រធានលំហាត់ដែលគ្រូដាក់ (<MathText text={sanitizeLessonPlanText(actEx.title)} />)
+                                </span>
                               </div>
                               {actEx.isPisa && (
                                 <span className="bg-amber-600 text-white font-bold text-[9px] px-1.5 py-0.2 rounded-full flex items-center gap-0.5 shadow-2xs">
@@ -3532,7 +4019,7 @@ IV. ការវាយតម្លៃ
                               )}
                             </div>
                             <div className="bg-white p-2.5 rounded-lg border border-amber-300/80 shadow-2xs text-xs text-slate-900 leading-relaxed font-normal">
-                              <MathText text={actEx.question || ''} />
+                              <MathText text={sanitizeLessonPlanText(actEx.question || '')} />
                             </div>
                           </div>
                         )}
@@ -3598,11 +4085,11 @@ IV. ការវាយតម្លៃ
                         </div>
                       ) : (
                         <>
-                          <div className="font-bold text-sky-900 mb-1">
-                            <MathText text={act.activityTitle} />
+                          <div className="font-bold text-sky-900 mb-1 whitespace-pre-line">
+                            <MathText text={sanitizeLessonPlanText(act.activityTitle)} />
                           </div>
                           <div className="whitespace-pre-line text-slate-800 leading-relaxed font-normal">
-                            <MathText text={act.content} />
+                            <MathText text={sanitizeLessonPlanText(act.content)} />
                           </div>
                         </>
                       )}
@@ -3667,7 +4154,7 @@ IV. ការវាយតម្លៃ
                                   />
                                 ) : (
                                   <span className="text-amber-950 font-bold">
-                                    <MathText text={actEx.title} />
+                                    <MathText text={sanitizeLessonPlanText(actEx.title)} />
                                   </span>
                                 )}
                                 {actEx.isPisa && (
@@ -3718,7 +4205,7 @@ IV. ការវាយតម្លៃ
                                   className="w-full text-xs border border-amber-300 rounded p-1.5 bg-white font-normal"
                                 />
                               ) : (
-                                <MathText text={actEx.question || ''} />
+                                <MathText text={sanitizeLessonPlanText(actEx.question || '')} />
                               )}
                             </div>
 
@@ -3743,7 +4230,7 @@ IV. ការវាយតម្លៃ
                                 ) : (
                                   <div>
                                     💡 <strong className="text-emerald-950 font-bold">គន្លឹះ និងជំហានដោះស្រាយ (Solution Steps)៖</strong>{' '}
-                                    <MathText text={actEx.solutionHint || ''} />
+                                    <MathText text={sanitizeLessonPlanText(actEx.solutionHint || '')} />
                                   </div>
                                 )}
                               </div>
@@ -3796,7 +4283,7 @@ IV. ការវាយតម្លៃ
                           className="w-full border rounded p-1 text-xs"
                         />
                       ) : (
-                        <MathText text={act.studentActivity} />
+                        <MathText text={sanitizeLessonPlanText(act.studentActivity)} />
                       )}
 
                       {/* Student Solution Steps Box for Step 3 Activity (matching red box design) */}
@@ -3805,12 +4292,14 @@ IV. ការវាយតម្លៃ
                           <div className="flex items-center justify-between gap-1 pb-1 border-b border-emerald-300/80 font-bold text-emerald-950">
                             <div className="flex items-center gap-1.5">
                               <span className="text-emerald-700 font-bold text-sm">🧑‍🎓</span>
-                              <span>ដំណោះស្រាយ និងចម្លើយដែលសិស្សអនុវត្ត ({actEx.title})</span>
+                              <span>
+                                ដំណោះស្រាយ និងចម្លើយដែលសិស្សអនុវត្ត (<MathText text={sanitizeLessonPlanText(actEx.title)} />)
+                              </span>
                             </div>
                           </div>
                           <div className="bg-white p-2.5 rounded-lg border border-emerald-300/80 shadow-2xs text-xs text-emerald-950 leading-relaxed font-normal">
                             💡 <strong className="text-emerald-950 font-bold">គន្លឹះ និងជំហានដោះស្រាយ (Solution Steps)៖</strong>{' '}
-                            <MathText text={actEx.solutionHint || ''} />
+                            <MathText text={sanitizeLessonPlanText(actEx.solutionHint || '')} />
                           </div>
                         </div>
                       )}
@@ -4499,230 +4988,101 @@ IV. ការវាយតម្លៃ
         )}
 
         {/* Helper edit badge for screen view */}
-        <div className="no-print flex items-center justify-between text-xs text-slate-700 mb-2.5 px-1 flex-wrap gap-2 bg-sky-50 border border-sky-200 rounded-xl p-2.5 shadow-2xs">
+        <div className="no-print flex items-center justify-between text-xs text-slate-700 mb-2 px-1 flex-wrap gap-2 bg-sky-50 border border-sky-200 rounded-xl p-2.5 shadow-2xs">
           <div className="flex items-center gap-2">
             <span className="font-bold text-sky-950 text-xs flex items-center gap-1.5">
               <span>✍️</span>
-              <span>ហត្ថលេខា ៣ ភាគី (នាយកសាលា, ប្រធានក្រុមបច្ចេកទេស និងគ្រូបង្រៀន)</span>
-            </span>
-            <span className="text-[11px] text-slate-500 hidden md:inline">
-              (ចុចលើប្រអប់ដើម្បីវាយផ្ទាល់ ឬចុចប៊ូតុងកែប្រែ)
+              <span>ផ្នែកហត្ថលេខា ៣ ភាគី (នាយកវិទ្យាល័យ, គ្រូប្រឹក្សាគរុកោសល្យ និងគ្រូបង្រៀន)</span>
             </span>
           </div>
           <button
             type="button"
             onClick={openSignaturesModal}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 active:scale-95 text-white rounded-lg font-bold text-xs shadow-xs transition cursor-pointer"
-            title="ចុចដើម្បីបើកផ្ទាំងកែសម្រួលឈ្មោះហត្ថលេខាទាំង ៣"
+            title="ចុចដើម្បីកែសម្រួលកាលបរិច្ឆេទ និងហត្ថលេខា"
           >
             <Pencil className="w-3.5 h-3.5" />
-            <span>កែសម្រួលឈ្មោះហត្ថលេខាទាំង ៣ ភាគី</span>
+            <span>កែសម្រួលកាលបរិច្ឆេទ និងហត្ថលេខា</span>
           </button>
         </div>
 
-        {/* Signatures Block in 3-column table (MoEYS Standard Compact - Fits 100% inside page) */}
-        <table
-          className="w-full table-fixed mt-2 pt-2 border-t border-slate-300 border-none text-xs text-center text-slate-800 break-inside-avoid"
-          style={{ pageBreakInside: 'avoid', breakInside: 'avoid', tableLayout: 'fixed', width: '100%' }}
+        {/* Official Stepped 3-Party Signature Block (Exact Image 2 Layout) */}
+        <div
+          className="w-full mt-4 pt-2 text-slate-950 break-inside-avoid"
+          style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
         >
-          <tbody>
-            <tr className="border-none" style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}>
-              {/* Column 1: Principal */}
-              <td className="w-1/3 align-top border-none p-2 text-center overflow-hidden">
-                <div className="font-bold text-slate-900 text-xs">បានឃើញ និងឯកភាព</div>
-                <div className="text-[10.5px] text-slate-500 mt-0.5">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-                <div className="text-[11px] font-semibold text-slate-700 mt-0.5">នាយក / នាយិកាសាលា</div>
-                <div className="border-t-2 border-dotted border-slate-400 w-3/4 mx-auto mt-7 mb-1.5" />
-                <div className="text-xs font-bold text-slate-900 px-1 flex flex-col items-center">
-                  {/* Screen Mode: Always Interactive & Editable */}
-                  <div
-                    className="no-print inline-flex items-center justify-center gap-1.5 bg-white hover:bg-sky-50/70 border-2 border-sky-400 hover:border-sky-600 focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200 rounded-xl px-2.5 py-1.5 transition shadow-xs group max-w-full cursor-pointer"
-                    title="ចុចដើម្បីកែប្រែឈ្មោះ ឬចុចប៊ូតុងខ្មៅដៃ"
-                  >
-                    <span className="text-xs font-bold text-slate-950 shrink-0">ឈ្មោះ ៖</span>
-                    <input
-                      type="text"
-                      value={teacherInfo.principalName !== undefined ? teacherInfo.principalName : 'នាយកសាលា'}
-                      onChange={(e) => {
-                        setPendingAction(`កែសម្រួលឈ្មោះនាយកសាលា៖ ${e.target.value}`);
-                        onUpdatePlan({
-                          ...plan,
-                          teacherInfo: { ...teacherInfo, principalName: e.target.value },
-                        });
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        (e.target as HTMLInputElement).select();
-                      }}
-                      placeholder="ឈ្មោះនាយកសាលា..."
-                      title="ចុចទីនេះដើម្បីវាយឈ្មោះនាយកសាលាដោយផ្ទាល់"
-                      style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                      className="signature-name-input font-bold text-slate-950 bg-white border border-slate-300 focus:border-sky-600 focus:ring-1 focus:ring-sky-500 rounded px-2 py-0.5 text-center text-xs w-28 sm:w-36 shadow-2xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openSignaturesModal();
-                      }}
-                      className="p-1 rounded text-sky-600 hover:text-sky-800 hover:bg-sky-100 transition cursor-pointer"
-                      title="បើកផ្ទាំងកែសម្រួលឈ្មោះហត្ថលេខា"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-sky-600" />
-                    </button>
-                  </div>
-                  {/* Print Mode: Pure official print text */}
-                  <div className="print-only hidden text-xs font-bold text-slate-950">
-                    <span>ឈ្មោះ ៖ {teacherInfo.principalName || 'នាយកសាលា'}</span>
-                  </div>
-                </div>
-              </td>
+          {/* Top-right Lunar & Solar dates */}
+          <div className="w-full flex justify-end mb-1">
+            <div className="w-full sm:w-[46%] text-center space-y-1 text-[13px] leading-relaxed text-slate-950">
+              {/* Screen editable lunar date */}
+              <div className="no-print">
+                <input
+                  type="text"
+                  value={teacherInfo.lunarDateKhmer !== undefined ? teacherInfo.lunarDateKhmer : DEFAULT_LUNAR_DATE}
+                  onChange={(e) =>
+                    onUpdatePlan({
+                      ...plan,
+                      teacherInfo: { ...teacherInfo, lunarDateKhmer: e.target.value },
+                    })
+                  }
+                  placeholder={DEFAULT_LUNAR_DATE}
+                  title="ចុចដើម្បីកែសម្រួលថ្ងៃខែចន្ទគតិ"
+                  className="w-full text-center text-[13px] bg-transparent hover:bg-sky-50/70 focus:bg-white border-b border-transparent hover:border-dashed hover:border-sky-400 focus:border-sky-600 focus:outline-none px-1 py-0.5 rounded text-slate-950"
+                />
+              </div>
+              <div className="print-only hidden whitespace-pre">
+                {teacherInfo.lunarDateKhmer || DEFAULT_LUNAR_DATE}
+              </div>
 
-              {/* Column 2: Head of Technical Team */}
-              <td className="w-1/3 align-top border-none p-2 text-center overflow-hidden">
-                <div className="font-bold text-slate-900 text-xs">បានពិនិត្យត្រឹមត្រូវ</div>
-                <div className="text-[10.5px] text-slate-500 mt-0.5">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-                <div className="text-[11px] font-semibold text-slate-700 mt-0.5">ប្រធានក្រុមបច្ចេកទេស</div>
-                <div className="border-t-2 border-dotted border-slate-400 w-3/4 mx-auto mt-7 mb-1.5" />
-                <div className="text-xs font-bold text-slate-900 px-1 flex flex-col items-center">
-                  {/* Screen Mode: Always Interactive & Editable */}
-                  <div
-                    className="no-print inline-flex items-center justify-center gap-1.5 bg-white hover:bg-sky-50/70 border-2 border-sky-400 hover:border-sky-600 focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200 rounded-xl px-2.5 py-1.5 transition shadow-xs group max-w-full cursor-pointer"
-                    title="ចុចដើម្បីកែប្រែឈ្មោះ ឬចុចប៊ូតុងខ្មៅដៃ"
-                  >
-                    <span className="text-xs font-bold text-slate-950 shrink-0">ឈ្មោះ ៖</span>
-                    <input
-                      type="text"
-                      value={teacherInfo.headOfTechnicalTeam !== undefined ? teacherInfo.headOfTechnicalTeam : 'អ៊ុក វណ្ណារ៉ា'}
-                      onChange={(e) => {
-                        setPendingAction(`កែសម្រួលឈ្មោះប្រធានក្រុមបច្ចេកទេស៖ ${e.target.value}`);
-                        onUpdatePlan({
-                          ...plan,
-                          teacherInfo: { ...teacherInfo, headOfTechnicalTeam: e.target.value },
-                        });
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        (e.target as HTMLInputElement).select();
-                      }}
-                      placeholder="ឈ្មោះប្រធានក្រុម..."
-                      title="ចុចទីនេះដើម្បីវាយឈ្មោះប្រធានក្រុមបច្ចេកទេសដោយផ្ទាល់"
-                      style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                      className="signature-name-input font-bold text-slate-950 bg-white border border-slate-300 focus:border-sky-600 focus:ring-1 focus:ring-sky-500 rounded px-2 py-0.5 text-center text-xs w-28 sm:w-36 shadow-2xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openSignaturesModal();
-                      }}
-                      className="p-1 rounded text-sky-600 hover:text-sky-800 hover:bg-sky-100 transition cursor-pointer"
-                      title="បើកផ្ទាំងកែសម្រួលឈ្មោះហត្ថលេខា"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-sky-600" />
-                    </button>
-                  </div>
-                  {/* Print Mode: Pure official print text */}
-                  <div className="print-only hidden text-xs font-bold text-slate-950">
-                    <span>ឈ្មោះ ៖ {teacherInfo.headOfTechnicalTeam || 'អ៊ុក វណ្ណារ៉ា'}</span>
-                  </div>
-                </div>
-              </td>
+              {/* Screen editable solar date */}
+              <div className="no-print">
+                <input
+                  type="text"
+                  value={teacherInfo.date !== undefined ? teacherInfo.date : DEFAULT_SOLAR_DATE}
+                  onChange={(e) =>
+                    onUpdatePlan({
+                      ...plan,
+                      teacherInfo: { ...teacherInfo, date: e.target.value },
+                    })
+                  }
+                  placeholder={DEFAULT_SOLAR_DATE}
+                  title="ចុចដើម្បីកែសម្រួលថ្ងៃខែសុរិយគតិ"
+                  className="w-full text-center text-[13px] bg-transparent hover:bg-sky-50/70 focus:bg-white border-b border-transparent hover:border-dashed hover:border-sky-400 focus:border-sky-600 focus:outline-none px-1 py-0.5 rounded text-slate-950"
+                />
+              </div>
+              <div className="print-only hidden whitespace-pre">
+                {teacherInfo.date || DEFAULT_SOLAR_DATE}
+              </div>
+            </div>
+          </div>
 
-              {/* Column 3: Teacher */}
-              <td className="w-1/3 align-top border-none p-2 text-center overflow-hidden">
-                <div className="text-xs text-slate-800 truncate px-1">
-                  <div className="no-print flex items-center justify-center gap-1">
-                    <span className="font-semibold text-slate-800">ធ្វើនៅ</span>
-                    <input
-                      type="text"
-                      value={teacherInfo.schoolName !== undefined ? teacherInfo.schoolName : 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)'}
-                      onChange={(e) =>
-                        onUpdatePlan({
-                          ...plan,
-                          teacherInfo: { ...teacherInfo, schoolName: e.target.value },
-                        })
-                      }
-                      style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                      placeholder="ឈ្មោះសាលារៀន..."
-                      title="ចុចទីនេះដើម្បីកែប្រែឈ្មោះសាលារៀន"
-                      className="signature-name-input border-b-2 border-dashed border-sky-400 hover:border-sky-600 font-bold text-slate-950 text-center text-xs focus:outline-none w-32 sm:w-44 px-1 py-0.5 rounded"
-                    />
-                  </div>
-                  <div className="print-only hidden font-medium">
-                    <span>ធ្វើនៅ {teacherInfo.schoolName || 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)'}</span>
-                  </div>
-                </div>
-                <div className="text-[10.5px] text-slate-600 mt-1 truncate px-1">
-                  <div className="no-print">
-                    <input
-                      type="text"
-                      value={teacherInfo.date !== undefined ? teacherInfo.date : 'ថ្ងៃទី ០៨ ខែ តុលា ឆ្នាំ ២០២៦'}
-                      onChange={(e) =>
-                        onUpdatePlan({
-                          ...plan,
-                          teacherInfo: { ...teacherInfo, date: e.target.value },
-                        })
-                      }
-                      style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                      placeholder="កាលបរិច្ឆេទ..."
-                      title="ចុចទីនេះដើម្បីកែប្រែកាលបរិច្ឆេទ"
-                      className="signature-name-input border-b-2 border-dashed border-sky-400 hover:border-sky-600 font-bold text-slate-950 text-center text-[11px] focus:outline-none w-full max-w-[160px] px-1 py-0.5 rounded"
-                    />
-                  </div>
-                  <div className="print-only hidden">
-                    <span>{teacherInfo.date || 'ថ្ងៃទី ០៨ ខែ តុលា ឆ្នាំ ២០២៦'}</span>
-                  </div>
-                </div>
-                <div className="text-[11px] font-bold text-slate-900 mt-0.5">ហត្ថលេខា និងឈ្មោះគ្រូបង្រៀន</div>
-                <div className="border-t-2 border-dotted border-slate-400 w-3/4 mx-auto mt-7 mb-1.5" />
-                <div className="text-xs font-bold text-slate-900 px-1 flex flex-col items-center">
-                  {/* Screen Mode: Always Interactive & Editable */}
-                  <div
-                    className="no-print inline-flex items-center justify-center gap-1.5 bg-white hover:bg-sky-50/70 border-2 border-sky-400 hover:border-sky-600 focus-within:border-sky-600 focus-within:ring-2 focus-within:ring-sky-200 rounded-xl px-2.5 py-1.5 transition shadow-xs group max-w-full cursor-pointer"
-                    title="ចុចដើម្បីកែប្រែឈ្មោះ ឬចុចប៊ូតុងខ្មៅដៃ"
-                  >
-                    <span className="text-xs font-bold text-slate-950 shrink-0">ឈ្មោះ ៖</span>
-                    <input
-                      type="text"
-                      value={teacherInfo.teacherName !== undefined ? teacherInfo.teacherName : 'សាន វិចិត្រ'}
-                      onChange={(e) => {
-                        setPendingAction(`កែសម្រួលឈ្មោះគ្រូបង្រៀន៖ ${e.target.value}`);
-                        onUpdatePlan({
-                          ...plan,
-                          teacherInfo: { ...teacherInfo, teacherName: e.target.value },
-                        });
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        (e.target as HTMLInputElement).select();
-                      }}
-                      placeholder="ឈ្មោះគ្រូបង្រៀន..."
-                      title="ចុចទីនេះដើម្បីវាយឈ្មោះគ្រូបង្រៀនដោយផ្ទាល់"
-                      style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                      className="signature-name-input font-bold text-slate-950 bg-white border border-slate-300 focus:border-sky-600 focus:ring-1 focus:ring-sky-500 rounded px-2 py-0.5 text-center text-xs w-28 sm:w-36 shadow-2xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openSignaturesModal();
-                      }}
-                      className="p-1 rounded text-sky-600 hover:text-sky-800 hover:bg-sky-100 transition cursor-pointer"
-                      title="បើកផ្ទាំងកែសម្រួលឈ្មោះហត្ថលេខា"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-sky-600" />
-                    </button>
-                  </div>
-                  {/* Print Mode: Pure official print text */}
-                  <div className="print-only hidden text-xs font-bold text-slate-950">
-                    <span>ឈ្មោះ ៖ {teacherInfo.teacherName || 'សាន វិចិត្រ'}</span>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+          {/* Stepped 3-Column Signatures Table */}
+          <table
+            className="w-full table-fixed border-none text-center text-slate-950 break-inside-avoid"
+            style={{ pageBreakInside: 'avoid', breakInside: 'avoid', tableLayout: 'fixed', width: '100%' }}
+          >
+            <tbody>
+              <tr className="border-none" style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}>
+                {/* Column 1 (Left, lowest): Principal */}
+                <td className="w-1/3 align-top border-none px-2 pt-14 pb-12 text-center">
+                  <div className="font-moul text-[13px] leading-7 text-slate-950">បានឃើញ និងឯកភាព</div>
+                  <div className="font-moul text-[13px] leading-7 text-slate-950 mt-0.5">នាយកវិទ្យាល័យ</div>
+                </td>
+
+                {/* Column 2 (Center, middle): Pedagogical Advisor */}
+                <td className="w-1/3 align-top border-none px-2 pt-7 pb-12 text-center">
+                  <div className="font-moul text-[13px] leading-7 text-slate-950">បានឃើញ និងពិនិត្យ</div>
+                  <div className="font-moul text-[13px] leading-7 text-slate-950 mt-0.5">គ្រូប្រឹក្សាគរុកោសល្យ</div>
+                </td>
+
+                {/* Column 3 (Right, highest): Teacher */}
+                <td className="w-1/3 align-top border-none px-2 pt-1 pb-12 text-center">
+                  <div className="font-moul text-[13px] leading-7 text-slate-950">គ្រូបង្រៀន</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Image & Diagram Selection Modal */}
@@ -4730,93 +5090,93 @@ IV. ការវាយតម្លៃ
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 no-print overflow-y-auto">
           <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full p-5 sm:p-6 my-8 max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
+            <div className="shrink-0 flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
               <div>
-                <h3 className="font-moul text-sm text-slate-900 flex items-center gap-2">
-                  <ImageIcon className="w-4 h-4 text-sky-600" />
+                <h3 className="font-moul text-sm text-slate-900 flex items-center gap-2 flex-wrap">
+                  <ImageIcon className="w-4 h-4 text-sky-600 shrink-0" />
                   <span>គ្រប់គ្រងរូបភាព & ដ្យាក្រាមឧបទេស</span>
                   <span className="text-[11px] font-sans font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
                     {getStepName(imageModalStep)}
                   </span>
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  ផ្ទុកឡើងរូបភាពផ្ទាល់ខ្លួន បង្កើតដ្យាក្រាម AI ឱ្យត្រូវនឹងមេរៀន ឬជ្រើសរើសពីបណ្ណាល័យ
+                  បង្កើតរូបភាពឱ្យត្រូវនឹងខ្លឹមសារមេរៀន ផ្ទុកឡើងរូបភាពផ្ទាល់ខ្លួន ឬជ្រើសរើសពីបណ្ណាល័យ
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setImageModalStep(null)}
-                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition"
+                className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex border-b border-slate-200 mb-3 gap-1 overflow-x-auto">
+            <div className="shrink-0 flex border-b border-slate-200 mb-3 gap-1 overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setImageModalTab('ai')}
-                className={`px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 ${
+                className={`shrink-0 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 cursor-pointer ${
                   imageModalTab === 'ai'
-                    ? 'border-indigo-600 text-indigo-700 bg-indigo-50/50'
+                    ? 'border-indigo-600 text-indigo-700 bg-indigo-50/70'
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
-                <span>🎯 ពិនិត្យមេរៀន &amp; ផលិតដ្យាក្រាម</span>
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+                <span>បង្កើតរូបភាព &amp; ដ្យាក្រាមមេរៀន</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setImageModalTab('catalog')}
-                className={`px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 ${
+                className={`shrink-0 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 cursor-pointer ${
                   imageModalTab === 'catalog'
-                    ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50'
+                    ? 'border-emerald-600 text-emerald-700 bg-emerald-50/70'
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <Layers className="w-3.5 h-3.5 text-emerald-600" />
-                <span>🎨 បណ្ណាល័យដ្យាក្រាម</span>
+                <Layers className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span>បណ្ណាល័យដ្យាក្រាម</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setImageModalTab('upload')}
-                className={`px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 ${
+                className={`shrink-0 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 cursor-pointer ${
                   imageModalTab === 'upload'
-                    ? 'border-sky-600 text-sky-700 bg-sky-50/50'
+                    ? 'border-sky-600 text-sky-700 bg-sky-50/70'
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <Upload className="w-3.5 h-3.5 text-sky-600" />
-                <span>📁 ផ្ទុកឡើងរូបភាព (Upload)</span>
+                <Upload className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                <span>ផ្ទុកឡើង (Upload)</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setImageModalTab('draw')}
-                className={`px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 ${
+                className={`shrink-0 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 cursor-pointer ${
                   imageModalTab === 'draw'
-                    ? 'border-violet-600 text-violet-700 bg-violet-50/50'
+                    ? 'border-violet-600 text-violet-700 bg-violet-50/70'
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <PenTool className="w-3.5 h-3.5 text-violet-600" />
-                <span>✏️ គូសរូបដោយដៃ (Draw Canvas)</span>
+                <PenTool className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                <span>គូសរូបដោយដៃ</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setImageModalTab('url')}
-                className={`px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 ${
+                className={`shrink-0 whitespace-nowrap px-3 py-2 text-xs font-bold rounded-t-lg flex items-center gap-1.5 transition border-b-2 cursor-pointer ${
                   imageModalTab === 'url'
                     ? 'border-slate-600 text-slate-800 bg-slate-100'
                     : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                 }`}
               >
-                <LinkIcon className="w-3.5 h-3.5 text-slate-600" />
-                <span>🔗 តំណភ្ជាប់រូបភាព</span>
+                <LinkIcon className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                <span>តំណភ្ជាប់</span>
               </button>
             </div>
 
@@ -4878,29 +5238,119 @@ IV. ការវាយតម្លៃ
                         </div>
                       </div>
 
-                      {/* Instant Action Bar - No waiting, zero wasted time */}
+                      {/* Custom Lesson-Matched Image Generation Panel */}
+                      <div className="p-3 bg-white/95 rounded-xl border-2 border-indigo-200 shadow-2xs space-y-2.5">
+                        <div className="flex items-center justify-between flex-wrap gap-1.5">
+                          <label className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                            <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
+                            <span>បង្កើតរូបភាពឱ្យត្រូវនឹងខ្លឹមសារមេរៀន</span>
+                          </label>
+                          <span className="text-[10.5px] text-indigo-700 font-semibold">
+                            កំណត់រចនាប័ទ្ម ឬពិពណ៌នារូបភាពដែលចង់បាន
+                          </span>
+                        </div>
+
+                        {/* Style Chips */}
+                        <div className="flex flex-wrap gap-1.5">
+                          {(
+                            [
+                              { id: 'auto', label: 'ស្វ័យប្រវត្តិ (តាមមេរៀន)' },
+                              { id: 'geometry', label: 'រូបធរណីមាត្រ / ក្រាហ្វ' },
+                              { id: 'group_work', label: 'សិស្សធ្វើការងារជាក្រុម' },
+                              { id: 'formula', label: 'រូបមន្ត & ទ្រឹស្តី' },
+                              { id: 'experiment', label: 'ពិសោធន៍ / ឧបករណ៍' },
+                              { id: 'compare', label: 'តារាងប្រៀបធៀប' },
+                              { id: 'flow', label: 'លំហូរដំណើរការ' },
+                            ] as const
+                          ).map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => setAiDiagramFocusStyle(st.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                                aiDiagramFocusStyle === st.id
+                                  ? 'bg-indigo-600 text-white border-indigo-700 shadow-2xs'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:border-indigo-300'
+                              }`}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Custom Prompt Input */}
+                        <input
+                          type="text"
+                          value={aiDiagramCustomNote}
+                          onChange={(e) => setAiDiagramCustomNote(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !isGeneratingAiDiagram) {
+                              handleGenerateAiDiagram();
+                            }
+                          }}
+                          placeholder={`ពិពណ៌នារូបភាពបន្ថែម (ឧ. រូបតារាងតួចែក និងពហុគុណ ឬ សិស្ស ៤ នាក់ពិភាក្សា ${generalInfo.lessonTitle})...`}
+                          className="w-full px-3 py-2 text-xs text-slate-900 bg-slate-50 focus:bg-white border border-indigo-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 placeholder:text-slate-400"
+                        />
+
+                        {/* Primary Generate Button */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleGenerateAiDiagram()}
+                            disabled={isGeneratingAiDiagram}
+                            className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 via-sky-600 to-emerald-600 hover:from-indigo-700 hover:to-emerald-700 disabled:opacity-60 active:scale-95 rounded-lg shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                          >
+                            {isGeneratingAiDiagram ? (
+                              <>
+                                <Loader2 className="w-4 h-4 animate-spin text-white" />
+                                <span>កំពុងបង្កើតរូបភាពឱ្យត្រូវនឹងមេរៀន...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-4 h-4 text-amber-300 fill-amber-300" />
+                                <span>បង្កើតរូបភាពឱ្យត្រូវនឹងខ្លឹមសារមេរៀន</span>
+                              </>
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleGenerateAiDiagram({
+                                focusStyle: 'group_work',
+                                customNote: `សិស្សពិភាក្សាជាក្រុមអំពី ${generalInfo.subTopic || generalInfo.lessonTitle}`,
+                              })
+                            }
+                            disabled={isGeneratingAiDiagram}
+                            className="px-3 py-2 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 disabled:opacity-60 rounded-lg border border-sky-300 inline-flex items-center gap-1.5 transition cursor-pointer"
+                          >
+                            <span>👥 បង្កើតរូបសិស្សជាក្រុម</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Instant Preset Action Bar */}
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => {
                             matchedDiagram.applyFn();
                           }}
-                          className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                          className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:scale-95 rounded-lg shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
                           title="ផលិត និងបំពាក់ដ្យាក្រាមដែលត្រូវនឹងខ្លឹមសារមេរៀននេះភ្លាមៗ"
                         >
-                          <Zap className="w-4 h-4 text-amber-300" />
-                          <span>⚡ ផលិត &amp; បំពាក់ដ្យាក្រាមត្រូវតាមមេរៀនភ្លាមៗ</span>
+                          <Zap className="w-3.5 h-3.5 text-amber-300" />
+                          <span>បំពាក់ដ្យាក្រាមគំរូភ្លាមៗ</span>
                         </button>
 
                         {isNumberLineLesson && (
                           <button
                             type="button"
                             onClick={applyRealNumberLineDiagram}
-                            className="px-3.5 py-2 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 active:scale-95 border border-sky-300 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-bold text-sky-900 bg-sky-100 hover:bg-sky-200 active:scale-95 border border-sky-300 rounded-lg shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
                             title="គំនូសបន្ទាត់ចំនួនពិត x'Ox"
                           >
-                            <span>📏</span>
-                            <span>គំនូសបន្ទាត់ចំនួនពិត</span>
+                            <span>📏 គំនូសបន្ទាត់ចំនួនពិត</span>
                           </button>
                         )}
 
@@ -4908,60 +5358,39 @@ IV. ការវាយតម្លៃ
                           <button
                             type="button"
                             onClick={applySequencesDiagram}
-                            className="px-3.5 py-2 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 active:scale-95 border border-emerald-300 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                            className="px-3 py-1.5 text-xs font-bold text-emerald-900 bg-emerald-100 hover:bg-emerald-200 active:scale-95 border border-emerald-300 rounded-lg shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
                             title="ដ្យាក្រាមស្វ៊ីតនព្វន្ត/ធរណីមាត្រ"
                           >
-                            <span>📊</span>
-                            <span>ដ្យាក្រាមស្វ៊ីត</span>
+                            <span>📊 ដ្យាក្រាមស្វ៊ីត</span>
                           </button>
                         )}
 
                         <button
                           type="button"
                           onClick={applyCoreConceptDiagram}
-                          className="px-3.5 py-2 text-xs font-bold text-indigo-900 bg-indigo-100 hover:bg-indigo-200 active:scale-95 border border-indigo-300 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold text-indigo-900 bg-indigo-100 hover:bg-indigo-200 active:scale-95 border border-indigo-300 rounded-lg shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
                           title="ដ្យាក្រាមខ្លឹមសារគោលសំខាន់"
                         >
-                          <span>🎯</span>
-                          <span>ខ្លឹមសារគោល</span>
+                          <span>🎯 ខ្លឹមសារគោល</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={applyQuickPedagogicalDiagram}
-                          className="px-3.5 py-2 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 active:scale-95 border border-amber-300 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
+                          className="px-3 py-1.5 text-xs font-bold text-amber-900 bg-amber-100 hover:bg-amber-200 active:scale-95 border border-amber-300 rounded-lg shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
                           title="ដ្យាក្រាមគរុកោសល្យរហ័ស (៣ ដំណាក់កាល)"
                         >
                           <RefreshCw className="w-3.5 h-3.5 text-amber-700" />
-                          <span>🔄 ដ្យាក្រាមរហ័ស</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleGenerateAiDiagram}
-                          disabled={isGeneratingAiDiagram}
-                          className="px-3.5 py-2 text-xs font-bold text-indigo-700 bg-white hover:bg-indigo-50 active:scale-95 border border-indigo-300 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
-                        >
-                          {isGeneratingAiDiagram ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
-                              <span>កំពុងបង្កើតតាម AI...</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-4 h-4 text-amber-500 fill-amber-400" />
-                              <span>🤖 បង្កើតដោយ AI (Gemini)</span>
-                            </>
-                          )}
+                          <span>ដ្យាក្រាមរហ័ស</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setImageModalTab('catalog')}
-                          className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg transition cursor-pointer flex items-center gap-1"
+                          className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 active:scale-95 rounded-lg transition cursor-pointer inline-flex items-center gap-1"
                         >
                           <Layers className="w-3.5 h-3.5 text-slate-600" />
-                          <span>🎨 បណ្ណាល័យដ្យាក្រាម</span>
+                          <span>បណ្ណាល័យដ្យាក្រាម</span>
                         </button>
                       </div>
 
@@ -4976,22 +5405,22 @@ IV. ការវាយតម្លៃ
                     {/* LIVE PREVIEW OF GENERATED DIAGRAM */}
                     {tempImageUrl && (
                       <div className="p-3.5 bg-white border border-slate-200 rounded-xl shadow-xs space-y-2.5">
-                        <div className="flex items-center justify-between">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span>លទ្ធផលដ្យាក្រាមដែលបានពិនិត្យ និងផលិតរួច</span>
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>លទ្ធផលរូបភាព/ដ្យាក្រាមដែលបានបង្កើត</span>
                           </div>
-                          <span className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded font-mono">
-                            SVG Vector
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            {aiDiagramSource === 'ai' ? '✨ បង្កើតដោយ AI (SVG)' : '⚡ គំនូសឧបទេស SVG'}
                           </span>
                         </div>
 
                         {/* Image Preview Box */}
-                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center max-h-56 overflow-hidden">
+                        <div className="p-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-center max-h-60 overflow-hidden">
                           <img
                             src={tempImageUrl}
                             alt={tempImageCaption || 'ដ្យាក្រាម'}
-                            className="max-h-52 w-auto object-contain rounded"
+                            className="max-h-56 w-auto object-contain rounded"
                           />
                         </div>
 
@@ -5004,7 +5433,7 @@ IV. ការវាយតម្លៃ
                             type="text"
                             value={tempImageCaption}
                             onChange={(e) => setTempImageCaption(e.target.value)}
-                            placeholder="ឧ. ដ្យាក្រាមគរុកោសល្យ៖ ..."
+                            placeholder="ឧ. រូបភាព និងដ្យាក្រាមពន្យល់៖ ..."
                             className="w-full px-3.5 py-2 text-xs sm:text-sm text-slate-950 font-semibold bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-hidden placeholder:text-slate-400"
                           />
                         </div>
@@ -5014,29 +5443,30 @@ IV. ការវាយតម្លៃ
                           <button
                             type="button"
                             onClick={saveImageModal}
-                            className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs flex items-center gap-1.5 transition cursor-pointer"
+                            className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs inline-flex items-center gap-1.5 transition cursor-pointer"
                           >
                             <Check className="w-4 h-4" />
-                            <span>✅ យល់ព្រមប្រើដ្យាក្រាមនេះក្នុងកិច្ចតែងការ</span>
+                            <span>យល់ព្រមប្រើរូបភាពនេះក្នុងកិច្ចតែងការ</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={handleDrawLessonIllustration}
-                            className="px-3.5 py-2 text-xs font-bold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-lg shadow-2xs flex items-center gap-1.5 transition cursor-pointer"
-                            title="បើកផ្ទាំងគូរដើម្បីគូរ ឬបន្ថែមចំណាំដោយសេរីពីលើដ្យាក្រាមនេះ"
+                            className="px-3.5 py-2 text-xs font-bold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 rounded-lg shadow-2xs inline-flex items-center gap-1.5 transition cursor-pointer"
+                            title="បើកផ្ទាំងគូរដើម្បីគូរ ឬបន្ថែមចំណាំដោយសេរីពីលើរូបភាពនេះ"
                           >
                             <PenTool className="w-3.5 h-3.5 text-violet-600" />
-                            <span>✏️ គូរ/បន្ថែមចំណាំលើដ្យាក្រាមនេះ</span>
+                            <span>គូរ/បន្ថែមចំណាំលើរូបនេះ</span>
                           </button>
 
                           <button
                             type="button"
-                            onClick={() => matchedDiagram.applyFn()}
-                            className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition cursor-pointer"
+                            onClick={() => handleGenerateAiDiagram()}
+                            disabled={isGeneratingAiDiagram}
+                            className="px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 rounded-lg inline-flex items-center gap-1.5 transition cursor-pointer"
                           >
-                            <RefreshCw className="w-3.5 h-3.5" />
-                            <span>🔄 ផ្ទៀងផ្ទាត់ឡើងវិញ</span>
+                            <RefreshCw className={`w-3.5 h-3.5 ${isGeneratingAiDiagram ? 'animate-spin' : ''}`} />
+                            <span>បង្កើតម្តងទៀត</span>
                           </button>
                         </div>
                       </div>
@@ -5299,11 +5729,29 @@ IV. ការវាយតម្លៃ
                 <div className="flex items-center gap-1.5 flex-wrap mt-2">
                   <span className="text-[10px] font-bold text-slate-600">គន្លឹះបំពេញរហ័ស៖</span>
 
-                  {/* FEATURE REQUESTED BY USER IN RED CIRCLE: គូសរូបទាក់ទងនិងខ្លឹមសារមេរៀន */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleGenerateAiDiagram({
+                        customNote: tempImageCaption.trim() || `រូបភាពពន្យល់មេរៀន ${generalInfo.subTopic || generalInfo.lessonTitle}`,
+                      })
+                    }
+                    disabled={isGeneratingAiDiagram}
+                    className="text-[10.5px] px-2.5 py-1 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-60 text-white border border-emerald-500 rounded-md font-bold shadow-xs hover:shadow transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+                    title="បង្កើតរូបភាព/ដ្យាក្រាមស្វ័យប្រវត្តិឱ្យត្រូវនឹងខ្លឹមសារមេរៀន"
+                  >
+                    {isGeneratingAiDiagram ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+                    )}
+                    <span>បង្កើតរូបភាពត្រូវនឹងខ្លឹមសារមេរៀន</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={handleDrawLessonIllustration}
-                    className="text-[10.5px] px-2.5 py-1 bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-600 hover:from-violet-700 hover:to-indigo-700 text-white border border-indigo-400 rounded-md font-bold shadow-xs hover:shadow transition flex items-center gap-1.5 cursor-pointer active:scale-95"
+                    className="text-[10.5px] px-2.5 py-1 bg-gradient-to-r from-violet-600 via-indigo-600 to-sky-600 hover:from-violet-700 hover:to-indigo-700 text-white border border-indigo-400 rounded-md font-bold shadow-xs hover:shadow transition inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
                     title="គូសរូប និងដ្យាក្រាមទាក់ទងនឹងខ្លឹមសារមេរៀនស្វ័យប្រវត្តិ ឬដោយដៃ"
                   >
                     <PenTool className="w-3.5 h-3.5 text-amber-300" />
@@ -5542,7 +5990,7 @@ IV. ការវាយតម្លៃ
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-between border-t border-slate-200 pt-3 mt-3">
+            <div className="shrink-0 flex items-center justify-between border-t border-slate-200 pt-3 mt-3">
               <button
                 type="button"
                 onClick={() => {
@@ -5777,10 +6225,10 @@ IV. ការវាយតម្លៃ
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-slate-950 dark:text-white flex items-center gap-1.5">
-                    <span>កែសម្រួលឈ្មោះហត្ថលេខាទាំង ៣ ភាគី</span>
+                    <span>កែសម្រួលកាលបរិច្ឆេទ និងហត្ថលេខាទាំង ៣ ភាគី</span>
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    បញ្ចូល ឬកែប្រែឈ្មោះនាយកសាលា ប្រធានក្រុម និងគ្រូបង្រៀនឱ្យបានត្រឹមត្រូវ
+                    តាមទម្រង់ផ្លូវការ៖ នាយកវិទ្យាល័យ, គ្រូប្រឹក្សាគរុកោសល្យ និងគ្រូបង្រៀន
                   </p>
                 </div>
               </div>
@@ -5799,15 +6247,13 @@ IV. ការវាយតម្លៃ
               <button
                 type="button"
                 onClick={() => {
-                  setTempPrincipalName('នាយកសាលា');
-                  setTempTechnicalTeamHead('អ៊ុក វណ្ណារ៉ា');
-                  setTempTeacherName('សាន វិចិត្រ');
+                  setTempLunarDate(DEFAULT_LUNAR_DATE);
+                  setTempDate(DEFAULT_SOLAR_DATE);
                   setTempSchoolName('វិទ្យាល័យ ហ៊ុន សែន ស្គន់ (ជំនាន់ថ្មី)');
-                  setTempDate('ថ្ងៃទី ០៨ ខែ តុលា ឆ្នាំ ២០២៦');
                 }}
                 className="text-[10.5px] font-bold px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 hover:bg-sky-100 transition cursor-pointer"
               >
-                🏛️ វិទ្យាល័យ ហ៊ុន សែន ស្គន់
+                🏛️ ទម្រង់ស្តង់ដារ ស្គន់ (២០២៦)
               </button>
               <button
                 type="button"
@@ -5824,12 +6270,41 @@ IV. ការវាយតម្លៃ
 
             {/* Form Fields */}
             <div className="space-y-3.5 text-xs">
-              {/* Field 1: Principal Name */}
+              {/* Lunar & Solar Date Fields (Displayed at top-right of signature block) */}
+              <div className="space-y-1">
+                <label className="font-bold text-slate-900 dark:text-slate-100 block">
+                  កាលបរិច្ឆេទចន្ទគតិ (ជួរទី១ ខាងស្ដាំ)៖
+                </label>
+                <input
+                  type="text"
+                  value={tempLunarDate}
+                  onChange={(e) => setTempLunarDate(e.target.value)}
+                  placeholder={DEFAULT_LUNAR_DATE}
+                  style={{ color: '#020617', backgroundColor: '#ffffff' }}
+                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border-2 border-sky-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none shadow-2xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="font-bold text-slate-900 dark:text-slate-100 block">
+                  កាលបរិច្ឆេទសុរិយគតិ (ជួរទី២ ខាងស្ដាំ)៖
+                </label>
+                <input
+                  type="text"
+                  value={tempDate}
+                  onChange={(e) => setTempDate(e.target.value)}
+                  placeholder={DEFAULT_SOLAR_DATE}
+                  style={{ color: '#020617', backgroundColor: '#ffffff' }}
+                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border-2 border-sky-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none shadow-2xs"
+                />
+              </div>
+
+              {/* Optional Name Records */}
               <div className="space-y-1">
                 <label className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
-                    <span>១. ឈ្មោះ នាយក / នាយិកាសាលា (ភាគីទី១)៖</span>
+                    <span>១. នាយកវិទ្យាល័យ (ស្រេចចិត្ត)៖</span>
                   </span>
                   <span className="text-[10px] text-slate-400 font-normal">បានឃើញ និងឯកភាព</span>
                 </label>
@@ -5837,78 +6312,46 @@ IV. ការវាយតម្លៃ
                   type="text"
                   value={tempPrincipalName}
                   onChange={(e) => setTempPrincipalName(e.target.value)}
-                  placeholder="ឧ. នាយកសាលា ឬ ឌុច យឹម"
+                  placeholder="ឈ្មោះនាយកវិទ្យាល័យ..."
                   style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none shadow-2xs"
+                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:outline-none shadow-2xs"
                 />
               </div>
 
-              {/* Field 2: Head of Technical Team */}
               <div className="space-y-1">
                 <label className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-                    <span>២. ឈ្មោះ ប្រធានក្រុមបច្ចេកទេស (ភាគីទី២)៖</span>
+                    <span>២. គ្រូប្រឹក្សាគរុកោសល្យ (ស្រេចចិត្ត)៖</span>
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">បានពិនិត្យត្រឹមត្រូវ</span>
+                  <span className="text-[10px] text-slate-400 font-normal">បានឃើញ និងពិនិត្យ</span>
                 </label>
                 <input
                   type="text"
                   value={tempTechnicalTeamHead}
                   onChange={(e) => setTempTechnicalTeamHead(e.target.value)}
-                  placeholder="ឧ. អ៊ុក វណ្ណារ៉ា ឬ ទូច យីម"
+                  placeholder="ឈ្មោះគ្រូប្រឹក្សាគរុកោសល្យ..."
                   style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none shadow-2xs"
+                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:outline-none shadow-2xs"
                 />
               </div>
 
-              {/* Field 3: Teacher Name */}
               <div className="space-y-1">
                 <label className="font-bold text-slate-900 dark:text-slate-100 flex items-center justify-between">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
-                    <span>៣. ឈ្មោះ គ្រូបង្រៀន (ភាគីទី៣)៖</span>
+                    <span>៣. គ្រូបង្រៀន (ស្រេចចិត្ត)៖</span>
                   </span>
-                  <span className="text-[10px] text-slate-400 font-normal">ហត្ថលេខា និងឈ្មោះគ្រូបង្រៀន</span>
+                  <span className="text-[10px] text-slate-400 font-normal">គ្រូបង្រៀន</span>
                 </label>
                 <input
                   type="text"
                   value={tempTeacherName}
                   onChange={(e) => setTempTeacherName(e.target.value)}
-                  placeholder="ឧ. សាន វិចិត្រ"
+                  placeholder="ឈ្មោះគ្រូបង្រៀន..."
                   style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border-2 border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:ring-2 focus:ring-sky-200 focus:outline-none shadow-2xs"
+                  className="w-full px-3.5 py-2 text-xs font-bold text-slate-950 bg-white border border-slate-300 dark:border-slate-600 rounded-xl focus:border-sky-600 focus:outline-none shadow-2xs"
                 />
-              </div>
-
-              {/* Field 4 & 5: School Name & Date */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                    ធ្វើនៅ (ឈ្មោះសាលារៀន)៖
-                  </label>
-                  <input
-                    type="text"
-                    value={tempSchoolName}
-                    onChange={(e) => setTempSchoolName(e.target.value)}
-                    placeholder="ឈ្មោះសាលារៀន..."
-                    style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                    className="w-full px-3 py-1.5 text-xs font-bold text-slate-950 bg-white border border-slate-300 dark:border-slate-600 rounded-lg focus:border-sky-600 focus:outline-none shadow-2xs"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700 dark:text-slate-300 block">
-                    កាលបរិច្ឆេទ (ថ្ងៃ ខែ ឆ្នាំ)៖
-                  </label>
-                  <input
-                    type="text"
-                    value={tempDate}
-                    onChange={(e) => setTempDate(e.target.value)}
-                    placeholder="ថ្ងៃទី... ខែ... ឆ្នាំ..."
-                    style={{ color: '#020617', backgroundColor: '#ffffff' }}
-                    className="w-full px-3 py-1.5 text-xs font-bold text-slate-950 bg-white border border-slate-300 dark:border-slate-600 rounded-lg focus:border-sky-600 focus:outline-none shadow-2xs"
-                  />
-                </div>
               </div>
             </div>
 
@@ -5931,6 +6374,235 @@ IV. ការវាយតម្លៃ
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Save Lesson Plan to Grade-Level File Modal */}
+      {showSaveToGradeModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs no-print">
+          <form
+            onSubmit={handleConfirmSaveToGradeFolder}
+            className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-emerald-700/60 rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-700 to-teal-700 text-white flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <FolderCheck className="w-5 h-5 text-emerald-200 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold truncate">
+                    រក្សាទុកកិច្ចតែងការចូល File តាមកម្រិតថ្នាក់
+                  </h3>
+                  <p className="text-[11px] text-emerald-100 truncate">
+                    រក្សាទុកជា Word (.docx) និងទម្រង់កិច្ចតែងការ ៥ ជំហានដើម្បីងាយស្រួលស្វែងរក
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSaveToGradeModal(false)}
+                className="p-1.5 rounded-lg text-emerald-100 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {savedToGradeResult ? (
+              <div className="p-5 space-y-4">
+                <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-bold text-sm">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <span>បានរក្សាទុកកិច្ចតែងការចូល File តាមថ្នាក់រួចរាល់!</span>
+                  </div>
+                  <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1 pl-7">
+                    <div>
+                      <strong>កម្រិតថ្នាក់៖</strong> {savedToGradeResult.grade}
+                    </div>
+                    <div>
+                      <strong>ថតឯកសារ៖</strong> {savedToGradeResult.folderName}
+                    </div>
+                    <div className="truncate">
+                      <strong>ឈ្មោះឯកសារ៖</strong> {savedToGradeResult.fileName}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveToGradeModal(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    បិទផ្ទាំងនេះ
+                  </button>
+                  {onOpenWorkspaceFolders && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fId = savedToGradeResult.folderId;
+                        setShowSaveToGradeModal(false);
+                        onOpenWorkspaceFolders(fId);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+                    >
+                      <FolderOpen className="w-4 h-4" />
+                      <span>បើកមើលក្នុង File តាមថ្នាក់ →</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 space-y-3.5 text-xs">
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-800 dark:text-slate-100">
+                    ឈ្មោះកិច្ចតែងការ / ឯកសារ *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={saveFileTitle}
+                    onChange={(e) => setSaveFileTitle(e.target.value)}
+                    placeholder="ឧ. មេរៀនទី១៖ ចំនួនគត់..."
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 font-semibold focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-slate-800 dark:text-slate-100">
+                      កម្រិតថ្នាក់ (ទី១ – ទី១២) *
+                    </label>
+                    <select
+                      value={saveFileGrade}
+                      onChange={(e) => setSaveFileGrade(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 font-semibold cursor-pointer"
+                    >
+                      {[
+                        'ថ្នាក់ទី១',
+                        'ថ្នាក់ទី២',
+                        'ថ្នាក់ទី៣',
+                        'ថ្នាក់ទី៤',
+                        'ថ្នាក់ទី៥',
+                        'ថ្នាក់ទី៦',
+                        'ថ្នាក់ទី៧',
+                        'ថ្នាក់ទី៨',
+                        'ថ្នាក់ទី៩',
+                        'ថ្នាក់ទី១០',
+                        'ថ្នាក់ទី១១',
+                        'ថ្នាក់ទី១១ វិទ្យាសាស្ត្រ',
+                        'ថ្នាក់ទី១១ សង្គម',
+                        'ថ្នាក់ទី១២',
+                        'ថ្នាក់ទី១២ វិទ្យាសាស្ត្រ',
+                        'ថ្នាក់ទី១២ សង្គម',
+                        'គ្រប់កម្រិតថ្នាក់',
+                      ].map((g) => (
+                        <option key={g} value={g}>
+                          {g}
+                        </option>
+                      ))}
+                      {![
+                        'ថ្នាក់ទី១',
+                        'ថ្នាក់ទី២',
+                        'ថ្នាក់ទី៣',
+                        'ថ្នាក់ទី៤',
+                        'ថ្នាក់ទី៥',
+                        'ថ្នាក់ទី៦',
+                        'ថ្នាក់ទី៧',
+                        'ថ្នាក់ទី៨',
+                        'ថ្នាក់ទី៩',
+                        'ថ្នាក់ទី១០',
+                        'ថ្នាក់ទី១១',
+                        'ថ្នាក់ទី១១ វិទ្យាសាស្ត្រ',
+                        'ថ្នាក់ទី១១ សង្គម',
+                        'ថ្នាក់ទី១២',
+                        'ថ្នាក់ទី១២ វិទ្យាសាស្ត្រ',
+                        'ថ្នាក់ទី១២ សង្គម',
+                        'គ្រប់កម្រិតថ្នាក់',
+                      ].includes(saveFileGrade) && (
+                        <option value={saveFileGrade}>{saveFileGrade}</option>
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block font-bold text-slate-800 dark:text-slate-100">
+                      មុខវិជ្ជា
+                    </label>
+                    <input
+                      type="text"
+                      value={saveFileSubject}
+                      onChange={(e) => setSaveFileSubject(e.target.value)}
+                      placeholder="គណិតវិទ្យា..."
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 font-semibold"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-800 dark:text-slate-100">
+                    ថតឯកសារគោលដៅ (Folder)
+                  </label>
+                  <select
+                    value={saveTargetFolderId}
+                    onChange={(e) => setSaveTargetFolderId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 font-semibold cursor-pointer"
+                  >
+                    <option value="auto-grade">
+                      📁 ថតតាមកម្រិតថ្នាក់ដោយស្វ័យប្រវត្តិ (កិច្ចតែងការបង្រៀន — {normalizeGradeFolderKey(saveFileGrade)})
+                    </option>
+                    {availableLessonFolders.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        📂 {f.name} ({f.grade})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block font-bold text-slate-800 dark:text-slate-100">
+                    កំណត់ត្រាសង្ខេប (ស្រេចចិត្ត)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={saveFileNotes}
+                    onChange={(e) => setSaveFileNotes(e.target.value)}
+                    placeholder="ជំពូក មេរៀន រយៈពេលបង្រៀន..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50"
+                  />
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 text-[11px] text-sky-900 dark:text-sky-200 leading-relaxed">
+                  💡 ឯកសារនឹងត្រូវបានរក្សាទុកជា <strong>Word (.docx MathType)</strong> ផ្លូវការ ព្រមទាំងអាចបើកកែសម្រួលវិញក្នុងកម្មវិធីបានគ្រប់ពេលតាមរយៈ <strong>ថតឯកសារ (Folder)</strong> ឬ <strong>សៀវភៅពុម្ព &amp; ឯកសារ</strong>។
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setShowSaveToGradeModal(false)}
+                    disabled={isSavingToGradeFolder}
+                    className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-bold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+                  >
+                    បោះបង់
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingToGradeFolder || !saveFileTitle.trim()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    {isSavingToGradeFolder ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>កំពុងរក្សាទុក (.docx)...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4" />
+                        <span>រក្សាទុកចូល File តាមថ្នាក់</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
         </div>
       )}
 

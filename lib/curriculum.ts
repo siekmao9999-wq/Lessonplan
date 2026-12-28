@@ -243,13 +243,17 @@ function mergeCurriculumDatasets(
         const existingMap = new Map<string, CurriculumLesson>(
           result[key].map((l) => [l.lessonTitle.trim().toLowerCase(), l])
         );
+        const existingIds = new Map<string, CurriculumLesson>(
+          result[key].map((l) => [l.id, l])
+        );
         for (const les of lessons) {
           const titleKey = les.lessonTitle.trim().toLowerCase();
-          if (!existingMap.has(titleKey)) {
+          const existing = existingMap.get(titleKey) || existingIds.get(les.id);
+          if (!existing) {
             result[key].push(les);
             existingMap.set(titleKey, les);
+            existingIds.set(les.id, les);
           } else {
-            const existing = existingMap.get(titleKey)!;
             if (!existing.subTopicsList && les.subTopicsList) {
               existing.subTopicsList = les.subTopicsList;
             }
@@ -892,16 +896,19 @@ const BASE_MANUAL_LESSONS: Record<string, CurriculumLesson[]> = {
   ],
 };
 
-export const OFFICIAL_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = mergeCurriculumDatasets(
-  MATH_ALL_GRADES_CURRICULUM,
-  COMPREHENSIVE_SUBJECTS_CURRICULUM,
-  PRIMARY_CURRICULUM_LESSONS,
-  LOWER_SEC_CURRICULUM_LESSONS,
-  UPPER_SEC_CURRICULUM_LESSONS,
-  ALL_CURRICULUM_LESSONS,
-  SECONDARY_CURRICULUM_LESSONS,
-  BASE_MANUAL_LESSONS
-);
+export const OFFICIAL_CURRICULUM_LESSONS: Record<string, CurriculumLesson[]> = {
+  ...mergeCurriculumDatasets(
+    MATH_ALL_GRADES_CURRICULUM,
+    COMPREHENSIVE_SUBJECTS_CURRICULUM,
+    PRIMARY_CURRICULUM_LESSONS,
+    LOWER_SEC_CURRICULUM_LESSONS,
+    UPPER_SEC_CURRICULUM_LESSONS,
+    ALL_CURRICULUM_LESSONS,
+    SECONDARY_CURRICULUM_LESSONS,
+    BASE_MANUAL_LESSONS
+  ),
+  ...MATH_ALL_GRADES_CURRICULUM,
+};
 
 // Helper function to find lessons for any grade and subject combination
 export function getLessonsForGradeAndSubject(grade: string, subject: string): CurriculumLesson[] {
@@ -1089,4 +1096,44 @@ export function getDetailedSubTopicsForLesson(
 
   return items;
 }
+
+export const SUBTOPIC_SEPARATOR = ' | ';
+export const MAX_SUBTOPICS_PER_SESSION = 2;
+
+function khmerDigitsToAsciiSubTopic(str: string): string {
+  const map: Record<string, string> = {
+    '០': '0', '១': '1', '២': '2', '៣': '3', '៤': '4',
+    '៥': '5', '៦': '6', '៧': '7', '៨': '8', '៩': '9',
+  };
+  return str.replace(/[០-៩]/g, (d) => map[d] || d);
+}
+
+export function parseSelectedSubTopics(rawSubTopic?: string): string[] {
+  if (!rawSubTopic || !rawSubTopic.trim()) return [];
+  return rawSubTopic
+    .split(SUBTOPIC_SEPARATOR)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export function getSubTopicLimitFromDuration(duration?: string): 1 | 2 {
+  if (!duration) return 1;
+  const ascii = khmerDigitsToAsciiSubTopic(duration);
+  if (/2\s*ម៉ោង/.test(ascii)) return 2;
+  const match = ascii.match(/(\d+)\s*នាទី/);
+  if (match) {
+    const mins = parseInt(match[1], 10);
+    if (mins >= 75) return 2;
+  }
+  return 1;
+}
+
+export function getDurationForSubTopicCount(count: 1 | 2, currentDuration?: string): string {
+  if (getSubTopicLimitFromDuration(currentDuration) === count && currentDuration) {
+    return currentDuration;
+  }
+  if (count === 2) return '៩០ នាទី (២ ម៉ោងសិក្សាជាប់គ្នា)';
+  return '៥០ នាទី';
+}
+
 

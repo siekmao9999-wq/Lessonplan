@@ -31,7 +31,15 @@ import {
   resolveExamItemGraphSpec,
   resolveSubItemFinalAnswer,
 } from '@/lib/exam-graph-helper';
-import { resolveFourSolutionPaths, resolveMcqOptions } from '@/lib/exam-mcq-helper';
+import {
+  buildOfficialNgsSections,
+  shouldUseFourColMcq,
+  isFormulaSubItemGrid,
+  shouldUseTwoColProseSubs,
+  formatNgsSubDisplay,
+  resolveMcqOptions,
+} from '@/lib/exam-mcq-helper';
+import { buildMoeysQuestionCardModel, expandItemsForQuestionCards } from '@/lib/question-card-model';
 
 export type JumpTargetTab = 'paper' | 'answer' | 'blueprint' | 'cards';
 
@@ -45,6 +53,8 @@ interface CommonSheetProps {
   onJumpTo?: (tab: JumpTargetTab, itemId: string) => void;
   onVerifyItem?: (item: ExamQuestionItem) => void;
   verifyingItemId?: string | null;
+  onVerifyAllItems?: () => void;
+  isVerifyingAll?: boolean;
 }
 
 function groupItemsBySection(items: ExamQuestionItem[]): { section: string; items: ExamQuestionItem[] }[] {
@@ -73,12 +83,66 @@ export function ExamPaperSheet({
   onJumpTo,
 }: CommonSheetProps) {
   const m = pkg.metadata;
-  const groups = groupItemsBySection(pkg.items);
+  const ngsSections = buildOfficialNgsSections(pkg.items);
+  const noteSummary = ngsSections
+    .map((sec) => `${sec.title} ${toKhmerDigits(sec.totalPoints)}ពិន្ទុ`)
+    .join(', ');
+
+  const renderItemControls = (item: ExamQuestionItem) =>
+    onEditItem || onDeleteItem || onJumpTo ? (
+      <div
+        className={`no-print ${
+          isEditMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        } transition-opacity flex flex-wrap items-center justify-end gap-1 mb-1`}
+      >
+        {onJumpTo && (
+          <>
+            <button
+              type="button"
+              onClick={() => onJumpTo('answer', item.id)}
+              className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-white border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
+            >
+              <span>ចម្លើយ</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onJumpTo('cards', item.id)}
+              className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-white border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
+            >
+              <span>ប័ណ្ណសំណួរ</span>
+              <ArrowUpRight className="w-3 h-3" />
+            </button>
+          </>
+        )}
+        {onEditItem && (
+          <button
+            type="button"
+            onClick={() => onEditItem(item, 'paper')}
+            className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-semibold bg-sky-600 hover:bg-sky-700 text-white rounded cursor-pointer"
+            title="កែសម្រួលសំណួរនេះ (ភ្ជាប់ទាំង ៤ ទម្រង់)"
+          >
+            <Pencil className="w-3 h-3" />
+            <span>កែសំណួរ</span>
+          </button>
+        )}
+        {onDeleteItem && (
+          <button
+            type="button"
+            onClick={() => onDeleteItem(item.id)}
+            className="p-1 text-slate-500 hover:text-rose-700 bg-white border border-slate-200 hover:border-rose-300 rounded cursor-pointer"
+            title="លុបសំណួរនេះ"
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
+        )}
+      </div>
+    ) : null;
 
   return (
     <div className="lesson-sheet a4-portrait-sheet bg-white text-slate-950 border border-slate-300 shadow-md rounded-sm w-full max-w-[210mm] min-h-[297mm] mx-auto px-5 py-6 sm:px-[15mm] sm:py-[14mm] font-khmer flex flex-col">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pb-2 mb-3 border-b border-slate-200">
-        <span>ទំហំក្រដាស ៖ A4 បញ្ឈរ (210 × 297 mm) • វិញ្ញាសាប្រឡង</span>
+        <span>ទំហំក្រដាស ៖ A4 បញ្ឈរ (210 × 297 mm) • វិញ្ញាសាប្រឡង (គំរូផ្លូវការ NGS)</span>
         {onEditHeader && (
           <button
             type="button"
@@ -91,238 +155,425 @@ export function ExamPaperSheet({
         )}
       </div>
 
-      {/* Official MoEYS Top Candidate & Secret Code Header Box */}
-      <div className="grid grid-cols-1 md:grid-cols-12 border border-slate-900">
-        <div className="md:col-span-9 p-4 border-b md:border-b-0 md:border-r border-slate-900 space-y-2">
-          <div className="text-center space-y-0.5 pb-1 border-b border-slate-300">
-            <h2 className="font-moul text-sm sm:text-base text-slate-950">{m.schoolName}</h2>
-            <p className="text-xs sm:text-sm font-bold text-slate-900">
-              {m.examTitle} • ឆ្នាំសិក្សា {m.academicYear}
+      {/* Official Bordered Top Header Box */}
+      <div className="border-[1.5px] border-slate-900 px-4 pt-3 pb-2.5 space-y-2 text-[12px] leading-relaxed">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-x-3 gap-y-2 items-start">
+          {/* Left Column: Ministry, School, Exam Title & Proctor Signatures */}
+          <div className="md:col-span-4 space-y-0.5">
+            <div className="font-moul text-[12px] text-slate-950 leading-snug">
+              ក្រសួងអប់រំ យុវជន និងកីឡា
+            </div>
+            <h2 className="font-moul text-[11.5px] text-slate-950 leading-snug">
+              {m.schoolName}
+            </h2>
+            <p className="text-[12px] font-extrabold text-slate-950 leading-snug pt-0.5">
+              {m.examTitle}
             </p>
-            <p className="text-xs text-slate-700">
-              សម័យប្រឡង ៖ {m.examSessionDate} • {m.grade}
-              {m.track !== 'ទូទៅ' ? ` (${m.track})` : ''}
-            </p>
+            <div className="pt-1 space-y-1 text-slate-900">
+              <div className="font-bold">ហត្ថលេខាអនុរក្ស:</div>
+              <div className="flex items-end gap-1.5">
+                <span className="shrink-0">១.</span>
+                <span className="flex-1 border-b border-dotted border-slate-800 h-3.5" />
+              </div>
+              <div className="flex items-end gap-1.5">
+                <span className="shrink-0">២.</span>
+                <span className="flex-1 border-b border-dotted border-slate-800 h-3.5" />
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-            <div>លេខបន្ទប់ ៖ ................................</div>
-            <div>លេខតុ ៖ ....................................</div>
+          {/* Center Column: Session & Candidate Info */}
+          <div className="md:col-span-5 space-y-1.5 md:pt-10 text-slate-900">
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">សម័យប្រឡង:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 text-[11px] text-slate-700 leading-none pb-0.5 truncate">
+                {m.examSessionDate || ''}
+              </span>
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">នាមត្រកូល និងនាមខ្លួន:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">ថ្ងៃខែឆ្នាំកំណើត:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">ហត្ថលេខា:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
           </div>
-          <div className="text-xs">
-            នាមត្រកូល និងនាមខ្លួន ៖ ..............................................................................................
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div>ថ្ងៃខែឆ្នាំកំណើត ៖ ....................................</div>
-            <div>ហត្ថលេខាបេក្ខជន ៖ ...............................</div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-            <div>ហត្ថលេខាអនុរក្ស ១ ៖ ...........................</div>
-            <div>ហត្ថលេខាអនុរក្ស ២ ៖ ...........................</div>
+
+          {/* Right Column: Room, Seat, Exam Center & Secret Code Box */}
+          <div className="md:col-span-3 space-y-1.5 text-slate-900">
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">លេខបន្ទប់:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">លេខតុ:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
+            <div className="flex items-end gap-1.5">
+              <span className="font-bold shrink-0">មណ្ឌលប្រឡង:</span>
+              <span className="flex-1 border-b border-dotted border-slate-800 h-4" />
+            </div>
+            <div className="pt-2 flex justify-end">
+              <div className="w-full border-[1.2px] border-slate-900 bg-white px-2.5 py-2 flex items-end gap-1">
+                <span className="text-[11.5px] font-bold text-slate-950 shrink-0 leading-none">
+                  អក្សរសម្ងាត់
+                </span>
+                <span className="flex-1 border-b border-dotted border-slate-800 h-3" />
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Right 3 cols: Secret Code Box */}
-        <div className="md:col-span-3 p-4 bg-slate-50/70 flex flex-col justify-between text-center">
-          <div className="space-y-2 pb-3 border-b border-dashed border-slate-400">
-            <div className="text-xs font-bold text-slate-900">អក្សរសម្ងាត់</div>
-            <div className="h-7 border border-slate-400 bg-white rounded-xs" />
-          </div>
-          <div className="space-y-2 pt-3">
-            <div className="text-xs font-bold text-slate-900">លេខសម្ងាត់</div>
-            <div className="h-7 border border-slate-400 bg-white rounded-xs" />
-          </div>
-        </div>
-      </div>
-
-      {/* Candidate Official Warning */}
-      {pkg.instructions.length > 0 && (
-        <div className="mt-2.5 text-[11.5px] italic text-slate-700 leading-relaxed">
-          <span className="font-bold not-italic text-slate-900">សម្គាល់ ៖ </span>
-          {pkg.instructions.join(' ')}
-        </div>
-      )}
-
-      {/* Scissor Cut Line */}
-      <div className="my-4 flex items-center gap-2 text-slate-500">
-        <Scissors className="w-4 h-4 shrink-0" />
-        <div className="flex-1 border-t border-dashed border-slate-500" />
-      </div>
-
-      {/* Score Circle + Subject / Duration / Total Score Banner */}
-      <div className="flex flex-col sm:flex-row items-center gap-4 pb-4 border-b-2 border-slate-900 mb-5">
-        <div className="w-24 h-24 rounded-full border-2 border-slate-900 flex flex-col items-center justify-center shrink-0 bg-slate-50/60">
-          <span className="text-[11px] font-bold text-slate-700">ពិន្ទុ</span>
-          <div className="w-14 border-b border-slate-800 my-1" />
-          <span className="text-sm font-bold text-slate-950 tabular-nums">
-            {toKhmerDigits(m.totalScore)}
+        {/* Warning line inside header box */}
+        <div className="text-[10.5px] sm:text-[11px] text-slate-900 pt-1">
+          <span className="font-bold mr-1.5">➢</span>
+          <span>
+            បេក្ខជនមិនត្រូវធ្វើសញ្ញាសម្គាល់អ្វីមួយនៅលើសន្លឹកប្រឡងឡើយ ។ សន្លឹកប្រឡងណាដែលមានសញ្ញាសម្គាល់នឹងត្រូវបានពិន្ទុសូន្យ ។
           </span>
         </div>
+      </div>
 
-        <div className="flex-1 text-center space-y-1">
-          <h1 className="font-moul text-base sm:text-lg text-slate-950">
-            វិញ្ញាសា ៖ {m.subject}
+      {/* Dotted Scissor Cut Line */}
+      <div className="flex items-center gap-1.5 my-2 text-slate-900">
+        <Scissors className="w-3.5 h-3.5 shrink-0" />
+        <div className="flex-1 border-t border-dotted border-slate-900" />
+      </div>
+
+      {/* Grading Breakdown Note Line */}
+      <div className="text-[11px] text-slate-900 leading-relaxed mb-2">
+        <span className="font-bold underline decoration-slate-900 mr-1.5">បញ្ជាក់៖</span>
+        <span>
+          ពិន្ទុ ត្រូវបានបែងចែកតាមផ្នែកនីមួយៗនៃវិញ្ញាសា ({noteSummary}) ពិន្ទុសរុប{' '}
+          <span className="font-bold">{toKhmerDigits(m.totalScore)}ពិន្ទុ</span> ។
+        </span>
+      </div>
+
+      {/* Lower Title Banner */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start pb-3">
+        <div className="sm:col-span-2 flex justify-center sm:justify-start">
+          <div className="w-[82px] h-[82px] rounded-full border-[1.5px] border-slate-900 flex flex-col items-center justify-center px-2 shrink-0">
+            <span className="text-[12px] font-bold text-slate-950 leading-none mb-1.5">ពិន្ទុ</span>
+            <div className="w-12 border-t border-dashed border-slate-800 mb-1" />
+            <span className="text-[13px] font-bold text-slate-950 tabular-nums leading-none">
+              {toKhmerDigits(m.totalScore)}
+            </span>
+          </div>
+        </div>
+
+        <div className="sm:col-span-7 text-center space-y-1 sm:pt-1">
+          <h1 className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-0.5 text-[14px] sm:text-[15px] text-slate-950 leading-snug font-normal">
+            <span>
+              <span className="font-moul text-[14px] sm:text-[15px]">វិញ្ញាសា ៖ </span>
+              <span className="font-moul text-[14.5px] sm:text-[15.5px]">{m.subject}</span>
+              {m.track !== 'ទូទៅ' && (
+                <span className="font-bold text-[13px]"> ({m.track})</span>
+              )}
+            </span>
+            <span className="font-moul text-[13.5px]">{m.grade}</span>
           </h1>
-          <p className="text-xs sm:text-sm font-bold text-slate-900">
-            {m.grade}
-            {m.track !== 'ទូទៅ' ? ` — ${m.track}` : ''} • រយៈពេល ៖ {toKhmerDigits(m.durationMinutes)} នាទី •
-            ពិន្ទុសរុប ៖ {toKhmerDigits(m.totalScore)} ពិន្ទុ
-            {pkg.items.some((i) => i.isPisa) && (
-              <> • ភ្ជាប់តេស្ត PISA ({toKhmerDigits(pkg.items.filter((i) => i.isPisa).length)} សំណួរ)</>
-            )}
-          </p>
+          <div className="flex flex-wrap items-baseline justify-center gap-x-6 text-[13.5px] font-bold text-slate-950">
+            <span>រយៈពេល {toKhmerDigits(m.durationMinutes)} នាទី</span>
+            <span>ពិន្ទុសរុប {toKhmerDigits(m.totalScore)}</span>
+          </div>
+          <div className="font-moul text-[13.5px] text-slate-950 pt-0.5">ប្រធាន</div>
+        </div>
+
+        <div className="sm:col-span-3 flex justify-center sm:justify-end sm:pt-1">
+          <div className="w-full max-w-[165px] border-[1.2px] border-slate-900 bg-white px-2.5 py-2 flex items-end gap-1">
+            <span className="text-[11.5px] font-bold text-slate-950 shrink-0 leading-none">
+              អក្សរសម្ងាត់
+            </span>
+            <span className="flex-1 border-b border-dotted border-slate-800 h-3" />
+          </div>
         </div>
       </div>
 
-      {/* Exam Questions */}
-      <div className="space-y-5 text-[13.5px] leading-relaxed">
-        {groups.map((grp, gIdx) => {
-          const showGroupHeader = grp.items.length > 1 || grp.section.includes('ផ្នែក');
-          const grpPoints = grp.items.reduce((sum, x) => sum + x.points, 0);
+      {/* Official NGS Body Sections (I., II., III. ...) */}
+      <div className="space-y-4 text-[13.5px] leading-relaxed">
+        {ngsSections.map((sec) => (
+          <section key={sec.kind} className="space-y-2.5">
+            {/* Section Heading */}
+            <div className="flex items-baseline gap-2.5 font-extrabold text-[14px] text-slate-950">
+              <span className="font-bold min-w-[20px] shrink-0">{sec.romanLabel}.</span>
+              <span>
+                {sec.title} ({toKhmerDigits(sec.totalPoints)}ពិន្ទុ)
+              </span>
+            </div>
 
-          return (
-            <div key={gIdx} className="space-y-3">
-              {showGroupHeader && (
-                <div className="font-bold text-sm text-slate-950 border-b border-slate-300 pb-1 flex items-center justify-between">
-                  <span>{grp.section}</span>
-                  <span className="text-xs font-semibold text-slate-700">
-                    ({toKhmerDigits(grpPoints)} ពិន្ទុ)
-                  </span>
-                </div>
-              )}
-
-              {grp.items.map((item) => (
-                <div
-                  key={item.id}
-                  id={`paper-item-${item.id}`}
-                  className={`group relative rounded-lg p-2 -mx-2 transition-colors ${
-                    isEditMode
-                      ? 'bg-sky-50/40 ring-1 ring-sky-200'
-                      : 'hover:bg-slate-50/90'
-                  }`}
-                >
-                  {/* Synchronized Edit & Jump Controls (screen only) */}
-                  {(onEditItem || onDeleteItem || onJumpTo) && (
+            {sec.kind === 'mcq' && (
+              <div className="pl-5 sm:pl-7 space-y-2.5">
+                {sec.items.map(({ item, khmerNum }) => {
+                  const resolvedOpts = resolveMcqOptions(item);
+                  const useFourCols = shouldUseFourColMcq(resolvedOpts);
+                  return (
                     <div
-                      className={`no-print ${
-                        isEditMode ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
-                      } transition-opacity flex flex-wrap items-center justify-end gap-1 mb-1.5`}
-                    >
-                      {onJumpTo && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onJumpTo('answer', item.id)}
-                            className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-white border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
-                          >
-                            <span>ចម្លើយ</span>
-                            <ArrowUpRight className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onJumpTo('cards', item.id)}
-                            className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-white border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
-                          >
-                            <span>ប័ណ្ណសំណួរ</span>
-                            <ArrowUpRight className="w-3 h-3" />
-                          </button>
-                        </>
-                      )}
-                      {onEditItem && (
-                        <button
-                          type="button"
-                          onClick={() => onEditItem(item, 'paper')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[10.5px] font-semibold bg-sky-600 hover:bg-sky-700 text-white rounded cursor-pointer"
-                          title="កែសម្រួលសំណួរនេះ (ភ្ជាប់ទាំង ៤ ទម្រង់)"
-                        >
-                          <Pencil className="w-3 h-3" />
-                          <span>កែសំណួរ</span>
-                        </button>
-                      )}
-                      {onDeleteItem && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteItem(item.id)}
-                          className="p-1 text-slate-500 hover:text-rose-700 bg-white border border-slate-200 hover:border-rose-300 rounded cursor-pointer"
-                          title="លុបសំណួរនេះ"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {item.contextPassage && (
-                    <div
-                      className={`mb-2 text-xs px-3 py-2 rounded border ${
-                        item.isPisa
-                          ? 'bg-amber-50/70 border-amber-300 text-slate-800'
-                          : 'italic text-slate-700 bg-slate-50 border-slate-200'
+                      key={item.id}
+                      id={`paper-item-${item.id}`}
+                      className={`group relative rounded-md p-1.5 -mx-1.5 transition-colors ${
+                        isEditMode ? 'bg-sky-50/40 ring-1 ring-sky-200' : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <span className="font-bold not-italic text-slate-950">
-                        {item.isPisa
-                          ? `បរិបទតេស្ត PISA${item.pisaContext ? ` (${item.pisaContext})` : ''} ៖ `
-                          : 'អត្ថបទ ៖ '}
-                      </span>
-                      <MathText text={item.contextPassage} />
-                    </div>
-                  )}
-
-                  <div className="flex items-start gap-2">
-                    <span className="font-bold text-slate-950 shrink-0">{item.orderLabel}</span>
-                    <div className="flex-1 space-y-2">
-                      <div>
-                        {item.isPisa && (
-                          <span className="inline-block mr-1.5 px-1.5 py-0.5 text-[10.5px] font-bold bg-amber-100 text-amber-900 border border-amber-400 rounded-xs align-middle">
-                            តេស្ត PISA
-                          </span>
-                        )}
-                        <span className="font-semibold text-slate-800 mr-1.5">
-                          ({toKhmerDigits(item.points)} ពិន្ទុ)
-                        </span>
-                        <MathText text={item.prompt} />
+                      {renderItemControls(item)}
+                      {item.contextPassage && (
+                        <div className="text-[12.5px] text-slate-900 pl-5 pb-1 leading-relaxed">
+                          <span className="font-bold mr-1">អត្ថបទ ៖</span>
+                          <MathText text={item.contextPassage} />
+                        </div>
+                      )}
+                      <div className="flex items-start gap-2">
+                        <span className="font-bold shrink-0 min-w-[20px]">{khmerNum}.</span>
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="text-slate-950">
+                            <span className="font-semibold mr-1.5">
+                              ({toKhmerDigits(item.points)} ពិន្ទុ)
+                            </span>
+                            <MathText text={item.prompt} />
+                          </div>
+                          {resolvedOpts.length > 0 && (
+                            <div
+                              className={`grid gap-x-4 gap-y-1.5 pt-0.5 pl-1 ${
+                                useFourCols
+                                  ? 'grid-cols-2 sm:grid-cols-4'
+                                  : 'grid-cols-1 sm:grid-cols-2'
+                              }`}
+                            >
+                              {resolvedOpts.map((opt) => (
+                                <div
+                                  key={opt.label}
+                                  className="flex items-start gap-1.5 text-[13px] text-slate-950"
+                                >
+                                  <Square className="w-3.5 h-3.5 text-slate-900 shrink-0 mt-1" />
+                                  <span className="font-semibold shrink-0">{opt.label}.</span>
+                                  <div className="min-w-0">
+                                    <MathText text={opt.text} />
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
-                      {item.format === 'mcq' && (() => {
-                        const resolvedOpts = resolveMcqOptions(item);
-                        return resolvedOpts.length > 0 ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pl-4 pt-1">
+            {(sec.kind === 'fill_blank' || sec.kind === 'essay') && (
+              <div className="pl-5 sm:pl-7 space-y-2.5">
+                {sec.items.map(({ item, khmerNum }) => {
+                  const formulaGrid = isFormulaSubItemGrid(item.subItems);
+                  const twoColProse = shouldUseTwoColProseSubs(item.subItems);
+                  return (
+                    <div
+                      key={item.id}
+                      id={`paper-item-${item.id}`}
+                      className={`group relative rounded-md p-1.5 -mx-1.5 transition-colors ${
+                        isEditMode ? 'bg-sky-50/40 ring-1 ring-sky-200' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      {renderItemControls(item)}
+                      {item.contextPassage && (
+                        <div className="text-[12.5px] text-slate-900 pl-5 pb-1 leading-relaxed">
+                          <span className="font-bold mr-1">អត្ថបទ ៖</span>
+                          <MathText text={item.contextPassage} />
+                        </div>
+                      )}
+                      <div className="flex items-start gap-2">
+                        <span className="font-bold shrink-0 min-w-[20px]">{khmerNum}.</span>
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          {twoColProse && item.subItems && item.subItems.length === 2 ? (
+                            <div className="space-y-1">
+                              {item.prompt && item.prompt.trim().length > 0 && (
+                                <div className="text-slate-950">
+                                  <span className="font-semibold mr-1.5">
+                                    ({toKhmerDigits(item.points)} ពិន្ទុ)
+                                  </span>
+                                  <MathText text={item.prompt} />
+                                </div>
+                              )}
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5 pl-1">
+                                {item.subItems.map((sub, si) => {
+                                  const fmt = formatNgsSubDisplay(sub.subLabel, sub.prompt, si, false);
+                                  return (
+                                    <div
+                                      key={si}
+                                      className="flex items-start gap-1.5 text-[13px] text-slate-950"
+                                    >
+                                      <span className="font-bold shrink-0">{fmt.badge}</span>
+                                      <div className="min-w-0 flex-1">
+                                        <MathText text={fmt.prompt} />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="text-slate-950">
+                                <span className="font-semibold mr-1.5">
+                                  ({toKhmerDigits(item.points)} ពិន្ទុ)
+                                </span>
+                                <MathText text={item.prompt} />
+                              </div>
+                              {item.subItems && item.subItems.length > 0 && (
+                                formulaGrid ? (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2 pl-2 pt-0.5">
+                                    {item.subItems.map((sub, si) => {
+                                      const fmt = formatNgsSubDisplay(
+                                        sub.subLabel,
+                                        sub.prompt,
+                                        si,
+                                        true
+                                      );
+                                      return (
+                                        <div
+                                          key={si}
+                                          className="flex items-center gap-2 text-[13.5px] text-slate-950"
+                                        >
+                                          <span className="font-semibold italic shrink-0 whitespace-nowrap">
+                                            {fmt.badge}
+                                          </span>
+                                          <div className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden py-1">
+                                            <MathText text={fmt.prompt} />
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                ) : (
+                                  <div className="space-y-1.5 pl-2 pt-0.5">
+                                    {item.subItems.map((sub, si) => {
+                                      const fmt = formatNgsSubDisplay(
+                                        sub.subLabel,
+                                        sub.prompt,
+                                        si,
+                                        false
+                                      );
+                                      return (
+                                        <div
+                                          key={si}
+                                          className="flex items-start justify-between gap-3"
+                                        >
+                                          <div className="flex items-start gap-2 min-w-0 flex-1 text-[13px] text-slate-950">
+                                            <span className="font-bold shrink-0">{fmt.badge}</span>
+                                            <div className="min-w-0 flex-1">
+                                              <MathText text={fmt.prompt} />
+                                            </div>
+                                          </div>
+                                          <span className="no-print text-[11px] text-slate-500 shrink-0 whitespace-nowrap pt-0.5">
+                                            ({toKhmerDigits(sub.points)} ពិន្ទុ)
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {sec.kind === 'pisa' && (
+              <div className="pl-5 sm:pl-7 space-y-3">
+                {sec.items.map(({ item, khmerNum }) => {
+                  const resolvedOpts = resolveMcqOptions(item);
+                  const useFourCols = shouldUseFourColMcq(resolvedOpts);
+                  const showItemNumber = sec.items.length > 1;
+                  return (
+                    <div
+                      key={item.id}
+                      id={`paper-item-${item.id}`}
+                      className={`group relative rounded-md p-1.5 -mx-1.5 transition-colors ${
+                        isEditMode ? 'bg-sky-50/40 ring-1 ring-sky-200' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      {renderItemControls(item)}
+                      <div className="space-y-1.5">
+                        {item.contextPassage && (
+                          <div className="text-[13.5px] text-slate-950 leading-relaxed">
+                            <span className="font-extrabold mr-1.5">ស្ថានភាព ៖</span>
+                            <MathText text={item.contextPassage} />
+                          </div>
+                        )}
+                        {item.prompt && (
+                          <div className="text-[13.5px] text-slate-950 leading-relaxed">
+                            {showItemNumber && (
+                              <span className="font-bold mr-1.5">{khmerNum}.</span>
+                            )}
+                            {item.subItems && item.subItems.length > 0 ? null : (
+                              <span className="font-semibold mr-1.5">
+                                ({toKhmerDigits(item.points)} ពិន្ទុ)
+                              </span>
+                            )}
+                            <MathText text={item.prompt} />
+                          </div>
+                        )}
+                        {resolvedOpts.length > 0 && (
+                          <div
+                            className={`grid gap-x-4 gap-y-1.5 pt-0.5 pl-1 ${
+                              useFourCols
+                                ? 'grid-cols-2 sm:grid-cols-4'
+                                : 'grid-cols-1 sm:grid-cols-2'
+                            }`}
+                          >
                             {resolvedOpts.map((opt) => (
-                              <div key={opt.label} className="flex items-start gap-2 text-[13px]">
-                                <Square className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-1" />
-                                <div>
-                                  <span className="font-bold mr-1">{opt.label}.</span>
+                              <div
+                                key={opt.label}
+                                className="flex items-start gap-1.5 text-[13px] text-slate-950"
+                              >
+                                <Square className="w-3.5 h-3.5 text-slate-900 shrink-0 mt-1" />
+                                <span className="font-semibold shrink-0">{opt.label}.</span>
+                                <div className="min-w-0">
                                   <MathText text={opt.text} />
                                 </div>
                               </div>
                             ))}
                           </div>
-                        ) : null;
-                      })()}
-
-                      {item.subItems && item.subItems.length > 0 && (
-                        <div className="space-y-1.5 pl-4 pt-0.5">
-                          {item.subItems.map((sub, si) => (
-                            <div key={si} className="flex items-start justify-between gap-3">
-                              <div className="flex items-start gap-2">
-                                <span className="font-bold text-slate-900 shrink-0">{sub.subLabel}</span>
-                                <MathText text={sub.prompt} />
-                              </div>
-                              <span className="text-xs text-slate-600 shrink-0 whitespace-nowrap">
-                                ({toKhmerDigits(sub.points)} ពិន្ទុ)
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                        )}
+                        {item.subItems && item.subItems.length > 0 && (
+                          <div className="space-y-1.5 pt-0.5">
+                            {item.subItems.map((sub, si) => {
+                              const fmt = formatNgsSubDisplay(sub.subLabel, sub.prompt, si, false);
+                              return (
+                                <div
+                                  key={si}
+                                  className="flex items-start justify-between gap-3 text-[13.5px] text-slate-950"
+                                >
+                                  <div className="flex items-start gap-2 min-w-0 flex-1">
+                                    <span className="font-bold shrink-0">{fmt.badge}</span>
+                                    <div className="min-w-0 flex-1">
+                                      <MathText text={fmt.prompt} />
+                                    </div>
+                                  </div>
+                                  <span className="no-print text-[11px] text-slate-500 shrink-0 whitespace-nowrap pt-0.5">
+                                    ({toKhmerDigits(sub.points)} ពិន្ទុ)
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          );
-        })}
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        ))}
       </div>
     </div>
   );
@@ -339,6 +590,8 @@ export function AnswerKeySheet({
   onJumpTo,
   onVerifyItem,
   verifyingItemId,
+  onVerifyAllItems,
+  isVerifyingAll = false,
 }: CommonSheetProps) {
   const m = pkg.metadata;
 
@@ -346,16 +599,39 @@ export function AnswerKeySheet({
     <div className="lesson-sheet a4-portrait-sheet bg-white text-slate-950 border border-slate-300 shadow-md rounded-sm w-full max-w-[210mm] min-h-[297mm] mx-auto px-5 py-6 sm:px-[15mm] sm:py-[14mm] font-khmer flex flex-col">
       <div className="no-print flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pb-2 mb-3 border-b border-slate-200">
         <span>ទំហំក្រដាស ៖ A4 បញ្ឈរ (210 × 297 mm) • អត្រាកំណែ និងចម្លើយលម្អិត</span>
-        {onEditHeader && (
-          <button
-            type="button"
-            onClick={onEditHeader}
-            className="inline-flex items-center gap-1 text-sky-700 hover:underline font-semibold cursor-pointer"
-          >
-            <SlidersHorizontal className="w-3 h-3" />
-            <span>កែកាលបរិច្ឆេទ & អ្នកនិពន្ធ</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {onVerifyAllItems && (
+            <button
+              type="button"
+              disabled={isVerifyingAll || Boolean(verifyingItemId)}
+              onClick={onVerifyAllItems}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-300 font-semibold transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+              title="ឱ្យ AI គណនាផ្ទៀងផ្ទាត់សុក្រឹតភាពចម្លើយទាំងអស់ក្នុងអត្រាកំណែនេះ"
+            >
+              {isVerifyingAll ? (
+                <>
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>កំពុងផ្ទៀងផ្ទាត់ទាំងអស់...</span>
+                </>
+              ) : (
+                <>
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>ផ្ទៀងផ្ទាត់គណិតទាំងអស់ (AI)</span>
+                </>
+              )}
+            </button>
+          )}
+          {onEditHeader && (
+            <button
+              type="button"
+              onClick={onEditHeader}
+              className="inline-flex items-center gap-1 text-sky-700 hover:underline font-semibold cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              <span>កែកាលបរិច្ឆេទ & អ្នកនិពន្ធ</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* National Header */}
@@ -982,14 +1258,18 @@ export function QuestionCardsSheet({
   selectedCardId: string | 'all';
 }) {
   const m = pkg.metadata;
-  const visibleItems = pkg.items.filter((it) => {
+  const allUnits = expandItemsForQuestionCards(pkg.items);
+  const visibleUnits = allUnits.filter((unit) => {
+    const it = unit.cardItem;
     if (filterFormat === 'pisa' && !it.isPisa) return false;
     if ((filterFormat === 'mcq' || filterFormat === 'essay') && it.format !== filterFormat) return false;
-    if (selectedCardId !== 'all' && it.id !== selectedCardId) return false;
+    if (selectedCardId !== 'all' && unit.cardId !== selectedCardId && unit.sourceItem.id !== selectedCardId) {
+      return false;
+    }
     return true;
   });
 
-  if (visibleItems.length === 0) {
+  if (visibleUnits.length === 0) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500 max-w-[210mm] mx-auto">
         មិនមានប័ណ្ណសំណួរត្រូវនឹងតម្រងដែលបានជ្រើសរើសទេ ។
@@ -997,36 +1277,40 @@ export function QuestionCardsSheet({
     );
   }
 
+  const choiceLabels: ('ក' | 'ខ' | 'គ' | 'ឃ')[] = ['ក', 'ខ', 'គ', 'ឃ'];
+
   return (
     <div className="space-y-8 w-full max-w-[210mm] mx-auto">
-      {visibleItems.map((item, cardIdx) => {
+      {visibleUnits.map((unit, cardIdx) => {
+        const item = unit.cardItem;
+        const sourceItem = unit.sourceItem;
         const isMcq = item.format === 'mcq';
-        const existingMcqOptions = isMcq ? resolveMcqOptions(item) : [];
-        const fourSolutions = resolveFourSolutionPaths(item);
-        const mistakeSolutions = fourSolutions.filter((s) => !s.isCorrect);
-        const scoreScale = item.rubricTiers
-          .map((t) => toKhmerDigits(t.scoreValue))
-          .reverse()
-          .join(', ');
+        const card = buildMoeysQuestionCardModel(item, pkg);
+        const cardGraph = resolveExamItemGraphSpec(item);
+        const promptLines = (item.prompt || '').split('\n').filter((ln) => ln.trim().length > 0);
+        const anchorId =
+          unit.cardId === sourceItem.id || unit.cardId.endsWith('_0')
+            ? `card-item-${sourceItem.id}`
+            : `card-item-${unit.cardId}`;
 
         return (
           <div
-            key={item.id}
-            id={`card-item-${item.id}`}
-            className="lesson-sheet a4-portrait-sheet bg-white text-slate-950 border border-slate-300 shadow-md rounded-sm w-full max-w-[210mm] min-h-[297mm] mx-auto px-5 py-6 sm:px-[15mm] sm:py-[14mm] font-khmer break-after-page flex flex-col"
+            key={unit.cardId}
+            id={anchorId}
+            className="lesson-sheet a4-portrait-sheet bg-white text-slate-950 border border-slate-300 shadow-md rounded-sm w-full max-w-[210mm] min-h-[297mm] mx-auto px-5 py-6 sm:px-[14mm] sm:py-[13mm] font-khmer break-after-page flex flex-col"
           >
             {/* Screen-only Top Bar with A4 Portrait Label & Direct Card Edit Actions */}
             <div className="no-print flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pb-2 mb-3 border-b border-slate-200">
               <span>
                 A4 បញ្ឈរ (210 × 297 mm) • ប័ណ្ណសំណួរទី {toKhmerDigits(cardIdx + 1)} /{' '}
-                {toKhmerDigits(visibleItems.length)}
+                {toKhmerDigits(visibleUnits.length)} • {item.orderLabel}
               </span>
               <div className="flex items-center gap-1.5">
                 {onJumpTo && (
                   <>
                     <button
                       type="button"
-                      onClick={() => onJumpTo('paper', item.id)}
+                      onClick={() => onJumpTo('paper', sourceItem.id)}
                       className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-slate-50 border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
                     >
                       <span>វិញ្ញាសា</span>
@@ -1034,7 +1318,7 @@ export function QuestionCardsSheet({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onJumpTo('answer', item.id)}
+                      onClick={() => onJumpTo('answer', sourceItem.id)}
                       className="inline-flex items-center gap-0.5 px-2 py-0.5 text-[10.5px] font-semibold bg-slate-50 border border-slate-200 hover:border-sky-400 text-slate-700 hover:text-sky-700 rounded cursor-pointer"
                     >
                       <span>ចម្លើយ</span>
@@ -1045,7 +1329,7 @@ export function QuestionCardsSheet({
                 {onEditItem && (
                   <button
                     type="button"
-                    onClick={() => onEditItem(item, 'card')}
+                    onClick={() => onEditItem(sourceItem, 'card')}
                     className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[10.5px] font-semibold bg-sky-600 hover:bg-sky-700 text-white rounded cursor-pointer"
                   >
                     <Pencil className="w-3 h-3" />
@@ -1055,7 +1339,7 @@ export function QuestionCardsSheet({
                 {onDeleteItem && isEditMode && (
                   <button
                     type="button"
-                    onClick={() => onDeleteItem(item.id)}
+                    onClick={() => onDeleteItem(sourceItem.id)}
                     className="p-1 text-rose-600 hover:bg-rose-50 border border-rose-200 rounded cursor-pointer"
                     title="លុបប័ណ្ណសំណួរនេះ"
                   >
@@ -1065,91 +1349,91 @@ export function QuestionCardsSheet({
               </div>
             </div>
 
-            {/* Card Title */}
-            <div className="text-center mb-4">
-              <h3 className="font-moul text-sm sm:text-base text-slate-950">
-                ប័ណ្ណសំណួរ{isMcq ? 'ពហុជ្រើសរើស' : 'សរសេរ'}
-                {item.isPisa ? ' (តេស្ត PISA)' : ''}
-              </h3>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {m.schoolName} • {m.examTitle} • លេខរៀង {item.orderLabel}
-              </p>
-            </div>
-
-            {/* Official MoEYS Card Grid Table */}
-            <table className="w-full border-collapse border border-slate-900 text-xs text-slate-950">
+            {/* Official MoEYS 3-Column Question Card Table (Rows 1–9 + Prompt + Analysis/Rubric + Author Footer) */}
+            <table className="w-full border-collapse border border-slate-900 text-[12.5px] leading-snug text-slate-950">
+              <colgroup>
+                <col className="w-[26%]" />
+                <col className="w-[42%]" />
+                <col className="w-[32%]" />
+              </colgroup>
               <tbody>
-                {/* Row 1 */}
+                {/* Row 1: លេខកូដលំហាត់ | {code} | ប្រភព */}
                 <tr>
-                  <td className="border border-slate-900 p-2.5 w-[34%]">
-                    <span className="font-bold">លេខកូដលំហាត់ ៖ </span>
-                    <span className="font-mono">{item.code}</span>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">លេខកូដលំហាត់</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-mono italic text-[12px]">
+                    {item.code}
                   </td>
-                  <td className="border border-slate-900 p-2.5 w-[34%]">
-                    <span className="font-bold">មុខវិជ្ជា ៖ </span>
-                    {m.subject} ({m.grade})
-                  </td>
-                  <td rowSpan={2} className="border border-slate-900 p-2.5 w-[32%] bg-slate-50/70 align-top">
-                    <div className="font-bold mb-1">ប្រភព ៖</div>
-                    {(['សៀវភៅសិក្សាគោល', 'សៀវភៅគ្រូ', 'អ្នកនិពន្ធ'] as QuestionSource[]).map((src) => (
-                      <button
-                        key={src}
-                        type="button"
-                        onClick={() => onQuickUpdateItem?.({ ...item, source: src })}
-                        className="flex items-center gap-1.5 leading-snug w-full text-left hover:text-sky-800 cursor-pointer"
-                      >
-                        {item.source === src ? (
-                          <CheckSquare className="w-3.5 h-3.5 text-sky-800 shrink-0" />
-                        ) : (
-                          <Square className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                        )}
-                        <span>{src}</span>
-                      </button>
-                    ))}
+                  <td className="border border-slate-900 px-2.5 py-1.5 text-center font-bold">ប្រភព</td>
+                </tr>
+
+                {/* Row 2: មុខវិជ្ជា | {subject} | [rowSpan=3 Source Checkboxes] */}
+                <tr>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">មុខវិជ្ជា</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">{m.subject}</td>
+                  <td rowSpan={3} className="border border-slate-900 px-2.5 py-1.5 align-middle">
+                    <div className="space-y-1">
+                      {(['សៀវភៅសិក្សាគោល', 'សៀវភៅគ្រូ', 'អ្នកនិពន្ធ'] as QuestionSource[]).map((src) => (
+                        <button
+                          key={src}
+                          type="button"
+                          onClick={() => onQuickUpdateItem?.({ ...sourceItem, source: src })}
+                          className="flex items-center gap-2 leading-snug w-full text-left hover:text-sky-800 cursor-pointer"
+                        >
+                          {sourceItem.source === src ? (
+                            <CheckSquare className="w-3.5 h-3.5 text-slate-950 shrink-0" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+                          )}
+                          <span>{src}</span>
+                        </button>
+                      ))}
+                    </div>
                   </td>
                 </tr>
 
-                {/* Row 2 */}
+                {/* Row 3: ថ្នាក់ទី | {gradeDisplay} */}
                 <tr>
-                  <td className="border border-slate-900 p-2.5">
-                    <span className="font-bold">សមត្ថភាព/ខ្លឹមសាររង ៖ </span>
-                    {item.domain}
-                  </td>
-                  <td className="border border-slate-900 p-2.5">
-                    <span className="font-bold">ជំពូក មេរៀន ៖ </span>
-                    {item.chapterLesson}
-                  </td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">ថ្នាក់ទី</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">{card.gradeDisplay}</td>
                 </tr>
 
-                {/* Row 3 */}
+                {/* Row 4: សមត្ថភាព/មុខវិជ្ជារង/ខ្លឹមសាររង | {domain} */}
                 <tr>
-                  <td colSpan={2} className="border border-slate-900 p-2.5">
-                    <span className="font-bold">លទ្ធផលសិក្សា ៖ </span>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium leading-tight">
+                    សមត្ថភាព/មុខវិជ្ជារង/ខ្លឹមសាររង
+                  </td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">{item.domain}</td>
+                </tr>
+
+                {/* Row 5: លទ្ធផលសិក្សា | {learningOutcome} | Standard & Program Checkboxes */}
+                <tr>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">លទ្ធផលសិក្សា</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">
                     <MathText text={item.learningOutcome} />
                   </td>
-                  <td className="border border-slate-900 p-2.5 bg-slate-50/70">
+                  <td className="border border-slate-900 px-2.5 py-1.5 align-middle">
                     <div className="space-y-1">
                       <button
                         type="button"
-                        onClick={() => onQuickUpdateItem?.({ ...item, curriculumAlignment: 'standard' })}
-                        className="flex items-center gap-1.5 w-full text-left hover:text-sky-800 cursor-pointer"
+                        onClick={() => onQuickUpdateItem?.({ ...sourceItem, curriculumAlignment: 'standard' })}
+                        className="flex items-center gap-2 w-full text-left hover:text-sky-800 cursor-pointer"
                       >
-                        {item.curriculumAlignment === 'standard' ? (
-                          <CheckSquare className="w-3.5 h-3.5 text-sky-800 shrink-0" />
+                        {sourceItem.curriculumAlignment === 'standard' ? (
+                          <CheckSquare className="w-3.5 h-3.5 text-slate-950 shrink-0" />
                         ) : (
-                          <Square className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <Square className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                         )}
                         <span>ស្តង់ដាកម្មវិធីសិក្សា</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => onQuickUpdateItem?.({ ...item, curriculumAlignment: 'program' })}
-                        className="flex items-center gap-1.5 w-full text-left hover:text-sky-800 cursor-pointer"
+                        onClick={() => onQuickUpdateItem?.({ ...sourceItem, curriculumAlignment: 'program' })}
+                        className="flex items-center gap-2 w-full text-left hover:text-sky-800 cursor-pointer"
                       >
-                        {item.curriculumAlignment === 'program' ? (
-                          <CheckSquare className="w-3.5 h-3.5 text-sky-800 shrink-0" />
+                        {sourceItem.curriculumAlignment === 'program' ? (
+                          <CheckSquare className="w-3.5 h-3.5 text-slate-950 shrink-0" />
                         ) : (
-                          <Square className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                          <Square className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                         )}
                         <span>កម្មវិធីសិក្សា</span>
                       </button>
@@ -1157,42 +1441,30 @@ export function QuestionCardsSheet({
                   </td>
                 </tr>
 
-                {/* Row 4 */}
+                {/* Row 6: កម្រិតពុទ្ធិ | {cognitiveLevel} | កម្រិតលំបាក */}
                 <tr>
-                  <td className="border border-slate-900 p-2.5 space-y-0.5">
-                    <div>
-                      <span className="font-bold">កម្រិតពុទ្ធិ ៖ </span>
-                      {item.cognitiveLevel}
-                    </div>
-                    <div>
-                      <span className="font-bold">ទម្រង់សំណួរ ៖ </span>
-                      {isMcq ? 'ពហុជ្រើសរើស' : 'សរសេរ'}
-                    </div>
-                  </td>
-                  <td className="border border-slate-900 p-2.5 space-y-0.5">
-                    <div>
-                      <span className="font-bold">រយៈពេល ៖ </span>
-                      {toKhmerDigits(item.durationMinutes)} នាទី
-                    </div>
-                    <div>
-                      <span className="font-bold">ពិន្ទុ ៖ </span>
-                      <span className="font-bold text-sky-900">{toKhmerDigits(item.points)} ពិន្ទុ</span>
-                    </div>
-                  </td>
-                  <td className="border border-slate-900 p-2.5 bg-slate-50/70">
-                    <div className="font-bold mb-1">កម្រិតលំបាក ៖</div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">កម្រិតពុទ្ធិ</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">{item.cognitiveLevel}</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 text-center font-bold">កម្រិតលំបាក</td>
+                </tr>
+
+                {/* Row 7: ទម្រង់សំណួរ | {questionTypeLabel} | [rowSpan=3 Difficulty Checkboxes] */}
+                <tr>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">ទម្រង់សំណួរ</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">{card.questionTypeLabel}</td>
+                  <td rowSpan={3} className="border border-slate-900 px-2.5 py-1.5 align-middle">
+                    <div className="space-y-1">
                       {DIFFICULTY_LEVELS.map((diff) => (
                         <button
                           key={diff}
                           type="button"
-                          onClick={() => onQuickUpdateItem?.({ ...item, difficulty: diff })}
-                          className="inline-flex items-center gap-1 hover:text-sky-800 cursor-pointer"
+                          onClick={() => onQuickUpdateItem?.({ ...sourceItem, difficulty: diff as DifficultyKhmer })}
+                          className="flex items-center gap-2 w-full text-left hover:text-sky-800 cursor-pointer"
                         >
-                          {item.difficulty === diff ? (
-                            <CheckSquare className="w-3.5 h-3.5 text-sky-800 shrink-0" />
+                          {sourceItem.difficulty === diff ? (
+                            <CheckSquare className="w-3.5 h-3.5 text-slate-950 shrink-0" />
                           ) : (
-                            <Square className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                            <Square className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                           )}
                           <span>{diff}</span>
                         </button>
@@ -1201,45 +1473,78 @@ export function QuestionCardsSheet({
                   </td>
                 </tr>
 
-                {/* Optional Row 4b: PISA Specification Row (when item is a PISA test) */}
+                {/* Row 8: រយៈពេល | {durationMinutes} នាទី */}
+                <tr>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">រយៈពេល</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">
+                    {toKhmerDigits(item.durationMinutes)} នាទី
+                  </td>
+                </tr>
+
+                {/* Row 9: ពិន្ទុ | {points} ពិន្ទុ */}
+                <tr>
+                  <td className="border border-slate-900 px-2.5 py-1.5 font-medium">ពិន្ទុ</td>
+                  <td className="border border-slate-900 px-2.5 py-1.5 italic">
+                    {toKhmerDigits(item.points)} ពិន្ទុ
+                  </td>
+                </tr>
+
+                {/* Optional Row 9b: PISA Specification Row (when item is a PISA test) */}
                 {item.isPisa && (
-                  <tr className="bg-amber-50/70">
-                    <td className="border border-slate-900 p-2">
-                      <span className="font-bold text-amber-950">បរិបទតេស្ត PISA ៖ </span>
+                  <tr className="bg-amber-50/60">
+                    <td className="border border-slate-900 px-2.5 py-1.5">
+                      <span className="font-bold text-amber-950">បរិបទ PISA ៖ </span>
                       {item.pisaContext || 'សង្គម (Societal)'}
                     </td>
-                    <td className="border border-slate-900 p-2">
+                    <td className="border border-slate-900 px-2.5 py-1.5">
                       <span className="font-bold text-amber-950">សមត្ថភាព PISA ៖ </span>
                       {item.pisaCompetency || 'បង្កើតទម្រង់ អនុវត្ត និងបកស្រាយលទ្ធផល'}
                     </td>
-                    <td className="border border-slate-900 p-2">
+                    <td className="border border-slate-900 px-2.5 py-1.5">
                       <span className="font-bold text-amber-950">កម្រិត PISA ៖ </span>
                       {item.pisaLevel || 'កម្រិត ៣ (មធ្យម)'}
                     </td>
                   </tr>
                 )}
 
-                {/* Row 5: Prompt Body */}
+                {/* Row 10: ប្រធាន៖ */}
                 <tr>
-                  <td colSpan={3} className="border border-slate-900 p-4 text-[13px] leading-relaxed space-y-2.5">
+                  <td colSpan={3} className="border border-slate-900 px-4 py-3.5 text-[13px] leading-relaxed space-y-2">
                     {item.contextPassage && (
-                      <div className="italic text-slate-700">
-                        <span className="font-bold not-italic text-slate-900">អត្ថបទ ៖ </span>
+                      <div className="italic text-slate-800">
+                        <span className="font-bold not-italic text-slate-950">អត្ថបទ ៖ </span>
                         <MathText text={item.contextPassage} />
                       </div>
                     )}
-                    <div>
-                      <span className="font-bold text-slate-950 mr-1.5">ប្រធាន ៖ </span>
-                      <MathText text={item.prompt} />
+
+                    <div className="space-y-1">
+                      {promptLines.length <= 1 ? (
+                        <div>
+                          <span className="font-bold text-slate-950 mr-1.5">ប្រធាន៖</span>
+                          <MathText text={item.prompt} />
+                        </div>
+                      ) : (
+                        <>
+                          <div>
+                            <span className="font-bold text-slate-950 mr-1.5">ប្រធាន៖</span>
+                            <MathText text={promptLines[0]} />
+                          </div>
+                          {promptLines.slice(1).map((ln, idx) => (
+                            <div key={idx} className="pl-4">
+                              <MathText text={ln} />
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
 
-                    {isMcq && existingMcqOptions.length > 0 && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-4 pt-1">
-                        {existingMcqOptions.map((opt) => (
-                          <div key={opt.label} className="flex items-start gap-2">
-                            <Square className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-1" />
+                    {isMcq && card.mcqOptions.length > 0 && (
+                      <div className="space-y-1.5 pl-10 pt-1">
+                        {card.mcqOptions.map((opt) => (
+                          <div key={opt.label} className="flex items-start gap-2.5">
+                            <Square className="w-3.5 h-3.5 text-slate-900 shrink-0 mt-1" />
                             <div>
-                              <span className="font-bold mr-1">{opt.label}.</span>
+                              <span className="mr-1.5">{opt.label}.</span>
                               <MathText text={opt.text} />
                             </div>
                           </div>
@@ -1248,71 +1553,53 @@ export function QuestionCardsSheet({
                     )}
 
                     {!isMcq && item.subItems && item.subItems.length > 0 && (
-                      <div className="space-y-1.5 pl-4 pt-1">
+                      <div className="space-y-1 pl-3 pt-0.5">
                         {item.subItems.map((sub, si) => (
-                          <div key={si} className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="font-bold mr-1.5">{sub.subLabel}</span>
-                              <MathText text={sub.prompt} />
-                            </div>
-                            <span className="text-xs text-slate-600 shrink-0">
-                              ({toKhmerDigits(sub.points)} ពិន្ទុ)
-                            </span>
+                          <div key={si} className="leading-relaxed">
+                            <span className="mr-1.5">{sub.subLabel}</span>
+                            <MathText text={sub.prompt} />
                           </div>
                         ))}
+                      </div>
+                    )}
+
+                    {!isMcq && cardGraph && (
+                      <div className="pt-2 flex justify-center">
+                        <ExamGraphSvg spec={cardGraph} />
                       </div>
                     )}
                   </td>
                 </tr>
 
-                {/* Row 6: MCQ Distractor Analysis OR Essay Scoring Rubric */}
+                {/* Row 11: MCQ Answer + ការវិភាគជម្រើសចម្លើយ OR Essay អត្រាកំណែ */}
                 <tr>
-                  <td colSpan={3} className="border border-slate-900 p-4 bg-slate-50/50 text-[12.5px] leading-relaxed">
+                  <td colSpan={3} className="border border-slate-900 px-4 py-3.5 text-[12.5px] leading-relaxed">
                     {isMcq ? (
                       <div className="space-y-3">
-                        <div className="font-bold text-slate-950 underline">
-                          ការវិភាគដំណោះស្រាយ និងចម្លើយ (១ របៀបត្រឹមត្រូវ + ៣ របៀបដោះស្រាយច្រឡំរបស់សិស្ស)
-                        </div>
-                        <div className="space-y-2.5">
-                          {fourSolutions.map((sol) => (
-                            <div
-                              key={sol.index}
-                              className={`p-3 rounded border ${
-                                sol.isCorrect
-                                  ? 'bg-emerald-50/90 border-emerald-300 text-emerald-950'
-                                  : 'bg-white border-slate-200 text-slate-900'
-                              }`}
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-2 font-bold mb-1">
-                                <span className={sol.isCorrect ? 'text-emerald-900' : 'text-rose-800'}>
-                                  {toKhmerDigits(sol.index)}. {sol.title}
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                    sol.isCorrect
-                                      ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                                      : 'bg-rose-50 text-rose-800 border border-rose-200'
-                                  }`}
-                                >
-                                  {sol.isCorrect ? 'ចម្លើយត្រឹមត្រូវ ៖ ' : 'ចម្លើយច្រឡំ ៖ '}
-                                  <MathText text={sol.answer} />
-                                </span>
+                        {card.correctOption && (
+                          <div className="flex items-start gap-2">
+                            <span className="font-bold text-slate-950 shrink-0">ចម្លើយត្រឹមត្រូវ៖</span>
+                            <div className="inline-flex items-start gap-2">
+                              <CheckSquare className="w-3.5 h-3.5 text-slate-950 shrink-0 mt-1" />
+                              <div>
+                                <span className="mr-1">{card.correctOption.label}.</span>
+                                <MathText text={card.correctOption.text} />
                               </div>
-                              <div className="pl-3 space-y-1 text-[12px]">
-                                {sol.steps.map((st, sIdx) => (
-                                  <div key={sIdx} className="flex items-start gap-1.5">
-                                    <span className="text-slate-400 select-none">•</span>
-                                    <div className="flex-1">
-                                      <MathText text={st} />
-                                    </div>
-                                  </div>
-                                ))}
-                                <div className="pt-0.5 text-[11.5px] italic text-slate-700">
-                                  <span className="font-semibold not-italic">
-                                    {sol.isCorrect ? 'សន្និដ្ឋាន ៖ ' : 'មូលហេតុដែលសិស្សច្រឡំ ៖ '}
-                                  </span>
-                                  <MathText text={sol.explanation} />
-                                </div>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="text-center font-bold text-[13px] text-slate-950 pt-1">
+                          ការវិភាគជម្រើសចម្លើយ
+                        </div>
+
+                        <div className="space-y-2 pl-6 pb-2">
+                          {card.mcqAnalysisEntries.map((entry) => (
+                            <div key={entry.label} className="flex items-start gap-2.5">
+                              <Square className="w-3.5 h-3.5 text-slate-900 shrink-0 mt-1" />
+                              <div>
+                                <span className="mr-1.5">{entry.label}.</span>
+                                <MathText text={entry.analysisText} />
                               </div>
                             </div>
                           ))}
@@ -1320,140 +1607,135 @@ export function QuestionCardsSheet({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        <div className="text-center font-bold text-sm text-slate-950 underline">អត្រាកំណែ</div>
-                        <div>
-                          <span className="font-bold">គោលបំណងនៃសំណួរ ៖ </span>
-                          <MathText text={item.questionPurpose} />
-                        </div>
-                        <div>
-                          <span className="font-bold">ការដាក់ពិន្ទុ ៖ </span>
-                          <span className="font-semibold text-sky-900">{scoreScale}</span>
-                        </div>
+                        {/* Section A: Official MoEYS អត្រាកំណែ */}
+                        <div className="space-y-2">
+                          <div className="text-center font-bold text-[14px] text-slate-950">អត្រាកំណែ</div>
 
-                        <div className="space-y-1.5 pl-2">
-                          {item.rubricTiers.map((tier, ti) => (
-                            <div key={ti} className="flex items-start gap-2">
-                              <span className="font-bold text-slate-900 shrink-0 min-w-[120px]">
-                                • {tier.label} ៖
-                              </span>
-                              <div className="flex-1 text-slate-800">
-                                <MathText text={tier.criteria} />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        {item.alternativeSolutionSteps && item.alternativeSolutionSteps.length > 0 ? (
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-                            <div className="border border-slate-300 rounded bg-white p-3 space-y-1">
-                              <div className="font-bold text-xs text-sky-900 border-b border-slate-200 pb-1">
-                                ដំណោះស្រាយ (របៀបទី១)
-                              </div>
-                              {item.solutionSteps.map((st, idx) => (
-                                <div key={idx} className="text-xs">
-                                  <MathText text={st} />
-                                </div>
-                              ))}
-                            </div>
-                            <div className="border border-slate-300 rounded bg-white p-3 space-y-1">
-                              <div className="font-bold text-xs text-sky-900 border-b border-slate-200 pb-1">
-                                ដំណោះស្រាយ (របៀបទី២)
-                              </div>
-                              {item.alternativeSolutionSteps.map((st, idx) => (
-                                <div key={idx} className="text-xs">
-                                  <MathText text={st} />
-                                </div>
-                              ))}
-                            </div>
+                          <div>
+                            <span>គោលបំណងនៃសំណួរ ៖ </span>
+                            <MathText text={card.purposeText} />
                           </div>
-                        ) : (
-                            <div className="border border-emerald-300 rounded bg-emerald-50/70 p-3 space-y-2 mt-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-xs text-emerald-900 border-b border-emerald-200 pb-1">
-                                <span>១. របៀបដោះស្រាយត្រឹមត្រូវ (ដំណោះស្រាយគំរូ)</span>
-                                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300">
-                                  ចម្លើយត្រឹមត្រូវ ៖ <MathText text={fourSolutions[0]?.answer || item.finalAnswer} />
-                                </span>
-                              </div>
-                              {item.subItems && item.subItems.length > 0 ? (
-                                <div className="space-y-2.5">
-                                  {item.subItems.map((sub, si) => {
-                                    const subAns = resolveSubItemFinalAnswer(sub, item.finalAnswer);
-                                    return (
-                                      <div key={si} className="space-y-1">
-                                        <div className="text-xs font-bold text-slate-900">
-                                          {sub.subLabel} <MathText text={sub.prompt} />
-                                        </div>
-                                        {sub.solutionSteps.map((st, idx) => (
-                                          <div key={idx} className="text-xs pl-3">
-                                            <MathText text={st} />
+
+                          <div className="font-bold">ការដាក់ពិន្ទុ ៖ {card.scoreScaleDisplay}</div>
+
+                          <div className="space-y-3 pt-1">
+                            {card.essayTiers.map((tier, tIdx) => (
+                              <div key={`${tier.scoreValue}-${tIdx}`} className="space-y-1">
+                                <div className="font-bold text-slate-950">{tier.scoreLabel}</div>
+
+                                {tier.layout === 'two-column' && tier.columns ? (
+                                  <div className="space-y-2">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 border-collapse">
+                                      <div className="md:border-r md:border-slate-900 md:pr-4 space-y-1">
+                                        <div className="font-semibold text-slate-950">{tier.columns[0].heading}</div>
+                                        {tier.columns[0].lines.map((ln, li) => (
+                                          <div key={li} className="text-[12.5px]">
+                                            <MathText text={ln} />
                                           </div>
                                         ))}
-                                        {subAns && (
-                                          <div className="pl-3 pt-0.5">
-                                            <span className="inline-block text-xs font-bold border border-slate-800 bg-white px-2.5 py-0.5 rounded">
-                                              <MathText text={subAns} />
-                                            </span>
+                                      </div>
+                                      <div className="pt-2 md:pt-0 md:pl-4 space-y-1">
+                                        <div className="font-semibold text-slate-950">{tier.columns[1].heading}</div>
+                                        {tier.columns[1].lines.map((ln, li) => (
+                                          <div key={li} className="text-[12.5px]">
+                                            <MathText text={ln} />
                                           </div>
-                                        )}
+                                        ))}
                                       </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <>
-                                  {item.solutionSteps.map((st, idx) => (
-                                    <div key={idx} className="text-xs">
-                                      <MathText text={st} />
                                     </div>
-                                  ))}
-                                  {(() => {
-                                    const cardGraph = resolveExamItemGraphSpec(item);
-                                    return cardGraph ? (
-                                      <div className="pt-1">
-                                        <ExamGraphSvg spec={cardGraph} />
-                                      </div>
-                                    ) : null;
-                                  })()}
-                                </>
-                              )}
-                            </div>
-                          )}
 
-                        {/* 3 Student-Mistake Worked Solutions for Essay Question Card (សរុប ៤ របៀបជាមួយចម្លើយត្រឹមត្រូវ) */}
-                        <div className="space-y-2 pt-2">
-                          <div className="font-bold text-xs text-rose-900 underline">
-                            របៀបដោះស្រាយច្រឡំរបស់សិស្ស (៣ របៀបប្រហែល — សរុប ៤ របៀបទាំងចម្លើយត្រឹមត្រូវ)
-                          </div>
-                          <div className="space-y-2">
-                            {mistakeSolutions.map((sol) => (
-                              <div
-                                key={sol.index}
-                                className="p-2.5 rounded border border-slate-200 bg-white text-slate-900"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-xs mb-1">
-                                  <span className="text-rose-800">
-                                    {toKhmerDigits(sol.index)}. {sol.title}
-                                  </span>
-                                  <span className="px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200">
-                                    ចម្លើយច្រឡំ ៖ <MathText text={sol.answer} />
-                                  </span>
-                                </div>
-                                <div className="pl-3 space-y-1 text-[11.5px]">
-                                  {sol.steps.map((st, sIdx) => (
-                                    <div key={sIdx} className="flex items-start gap-1.5">
-                                      <span className="text-slate-400 select-none">•</span>
-                                      <div className="flex-1">
-                                        <MathText text={st} />
-                                      </div>
-                                    </div>
-                                  ))}
-                                  <div className="pt-0.5 text-[11px] italic text-slate-700">
-                                    <span className="font-semibold not-italic">មូលហេតុដែលសិស្សច្រឡំ ៖ </span>
-                                    <MathText text={sol.explanation} />
+                                    {tier.extraSections &&
+                                      tier.extraSections.map((extra, ei) => (
+                                        <div key={ei} className="pt-1 border-t border-slate-200 space-y-0.5">
+                                          <div className="font-semibold text-slate-950">{extra.heading}</div>
+                                          {extra.lines.map((ln, li) => (
+                                            <div key={li} className="text-[12.5px]">
+                                              <MathText text={ln} />
+                                            </div>
+                                          ))}
+                                        </div>
+                                      ))}
                                   </div>
-                                </div>
+                                ) : (
+                                  <div className="space-y-1">
+                                    {(tier.lines || []).map((ln, li) => (
+                                      <div key={li} className="text-[12.5px]">
+                                        <MathText text={ln} />
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {tier.showGraphOnFull && item.variationTable && (
+                                  <div className="pt-1.5">
+                                    <VariationTableBox data={item.variationTable} />
+                                  </div>
+                                )}
                               </div>
                             ))}
+                          </div>
+                        </div>
+
+                        {/* Section B: 4 Distinct Choices (1 Correct + 3 Approximate / Student Mistakes) */}
+                        <div className="border-t border-slate-900 pt-3 mt-3 space-y-2">
+                          <div className="text-center font-bold text-[13px] text-slate-950">
+                            ចម្លើយ ៤ ជម្រើស (១ ចម្លើយត្រឹមត្រូវ និង ៣ ចម្លើយប្រហែល/គិតច្រឡំ)
+                          </div>
+
+                          <div className="space-y-2">
+                            {card.fourSolutionPaths.map((sol, sIdx) => {
+                              const optLabel = choiceLabels[sIdx] || `${sIdx + 1}`;
+                              return (
+                                <div
+                                  key={sol.index}
+                                  className={`p-2.5 rounded border ${
+                                    sol.isCorrect
+                                      ? 'border-emerald-700/60 bg-emerald-50/40'
+                                      : 'border-slate-300 bg-white'
+                                  }`}
+                                >
+                                  <div className="flex flex-wrap items-start justify-between gap-2 font-bold mb-1">
+                                    <div className="flex items-start gap-1.5">
+                                      {sol.isCorrect ? (
+                                        <CheckSquare className="w-3.5 h-3.5 text-emerald-800 shrink-0 mt-0.5" />
+                                      ) : (
+                                        <Square className="w-3.5 h-3.5 text-slate-700 shrink-0 mt-0.5" />
+                                      )}
+                                      <span className={sol.isCorrect ? 'text-emerald-950' : 'text-slate-900'}>
+                                        ជម្រើស {optLabel}.{' '}
+                                        {sol.isCorrect ? '(ចម្លើយត្រឹមត្រូវ)' : '(ចម្លើយប្រហែល / គិតច្រឡំ)'}
+                                      </span>
+                                    </div>
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-xs font-bold border ${
+                                        sol.isCorrect
+                                          ? 'bg-emerald-100 text-emerald-950 border-emerald-300'
+                                          : 'bg-slate-50 text-slate-900 border-slate-300'
+                                      }`}
+                                    >
+                                      <MathText text={sol.answer} />
+                                    </span>
+                                  </div>
+
+                                  <div className="pl-5 space-y-0.5 text-[12px]">
+                                    {sol.steps.map((st, lineIdx) => (
+                                      <div key={lineIdx} className="flex items-start gap-1.5">
+                                        <span className="text-slate-400 select-none">•</span>
+                                        <div className="flex-1">
+                                          <MathText text={st} />
+                                        </div>
+                                      </div>
+                                    ))}
+                                    <div className="pt-0.5 text-[11.5px] italic text-slate-700">
+                                      <span className="font-semibold not-italic">
+                                        {sol.isCorrect ? 'សន្និដ្ឋាន ៖ ' : 'មូលហេតុដែលសិស្សច្រឡំ ៖ '}
+                                      </span>
+                                      <MathText text={sol.explanation} />
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         </div>
                       </div>
@@ -1461,12 +1743,12 @@ export function QuestionCardsSheet({
                   </td>
                 </tr>
 
-                {/* Row 7: Footer Author & Phone */}
-                <tr className="bg-slate-100/80 font-semibold">
-                  <td colSpan={2} className="border border-slate-900 p-2.5">
+                {/* Row 12: Footer Author & Phone */}
+                <tr>
+                  <td colSpan={2} className="border border-slate-900 px-2.5 py-2">
                     ឈ្មោះអ្នកនិពន្ធ ៖ {m.authorName}
                   </td>
-                  <td className="border border-slate-900 p-2.5">
+                  <td className="border border-slate-900 px-2.5 py-2">
                     លេខទូរស័ព្ទ ៖ {m.authorPhone}
                   </td>
                 </tr>

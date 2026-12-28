@@ -16,6 +16,7 @@ export interface CurriculumLesson {
   suggestedMaterials?: string[];
   gradeLevel?: string;
   subject?: string;
+  semester?: 1 | 2;
   referenceFile?: LessonReferenceFile;
   objectives?: {
     knowledge: string[];

@@ -2,7 +2,7 @@ export type ExamType = 'monthly' | 'semester1' | 'semester2' | 'promotion';
 
 export type ExamTrack = 'វិទ្យាសាស្ត្រ' | 'វិទ្យាសាស្ត្រសង្គម' | 'ទូទៅ';
 
-export type QuestionFormat = 'mcq' | 'essay';
+export type QuestionFormat = 'mcq' | 'fill_blank' | 'essay';
 
 export type CognitiveLevel =
   | 'ចងចាំ'

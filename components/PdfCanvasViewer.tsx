@@ -118,7 +118,7 @@ export default function PdfCanvasViewer({
           data: pdfBytes,
           useWorkerFetch: false,
           isEvalSupported: false,
-        });
+        } as unknown as Parameters<typeof pdfjsLib.getDocument>[0]);
 
         const doc = (await loadingTask.promise) as unknown as PdfDocumentLike;
         if (cancelled) {

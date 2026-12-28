@@ -46,6 +46,7 @@ import {
   generateParentsMeetingWordHtml,
   generateParentsMeetingPlainText,
 } from '@/lib/parents-meeting-doc';
+import { WORD_HTML_NO_PROOF_CSS, WORD_HTML_PROOFING_XML } from '@/lib/docx-proofing';
 import { ParentsMeetingView } from './ParentsMeetingView';
 
 export type MeetingType = 'technical' | 'monthly' | 'parents' | 'discipline';
@@ -612,7 +613,9 @@ export function MeetingMinutesModal({
       <head>
         <meta charset='utf-8'>
         <title>កំណត់ហេតុប្រជុំបច្ចេកទេស - ${techData.schoolName}</title>
+        ${WORD_HTML_PROOFING_XML}
         <style>
+          ${WORD_HTML_NO_PROOF_CSS}
           body { font-family: 'Khmer OS Siemreap', 'Kantumruy Pro', sans-serif; font-size: 11pt; line-height: 1.6; }
           .header-moul { font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 12pt; text-align: center; }
           .title { font-family: 'Khmer OS Muol Light', 'Moul', serif; font-size: 13pt; text-align: center; margin: 15px 0; }

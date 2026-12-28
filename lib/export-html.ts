@@ -1,7 +1,10 @@
 import { LessonPlanData, Step3Exercise } from '@/types/lesson-plan';
 import katex from 'katex';
+import { sanitizeLessonPlanData, sanitizeLessonPlanText } from '@/lib/exam-math-verifier';
+import { WORD_HTML_NO_PROOF_CSS, WORD_HTML_PROOFING_XML } from '@/lib/docx-proofing';
 
 export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint: boolean = false): string {
+  const cleanData = sanitizeLessonPlanData(data);
   const {
     teacherInfo,
     generalInfo,
@@ -10,7 +13,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
     steps,
     assessment,
     selfReflection,
-  } = data;
+  } = cleanData;
 
   const knowledgeList = objectives.knowledge
     .map((k) => `<li>${escapeHtml(k)}</li>`)
@@ -40,7 +43,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
           ${formatMathHtml(act.teacherActivity)}
           ${actEx ? `
             <div style="margin-top: 8px; padding: 7px 9px; background: #fffdf0; border: 1.5px solid #fde047; border-radius: 6px; font-size: 11.5px;">
-              <div style="font-weight: bold; color: #b45309; margin-bottom: 3px;">✏️ ប្រធានលំហាត់ដែលគ្រូដាក់ (${escapeHtml(actEx.title)}) ៖</div>
+              <div style="font-weight: bold; color: #b45309; margin-bottom: 3px;">✏️ ប្រធានលំហាត់ដែលគ្រូដាក់ (${formatMathHtml(actEx.title)}) ៖</div>
               <div style="line-height: 1.5; color: #1e293b;">${formatMathHtml(actEx.question)}</div>
             </div>
           ` : ''}
@@ -50,7 +53,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
             <strong style="color: #0369a1;">សកម្មភាព ${idx + 1}</strong>
             <span class="badge-time">${escapeHtml(act.time)}</span>
           </div>
-          <div class="activity-title"><strong>${escapeHtml(act.activityTitle)}</strong></div>
+          <div class="activity-title"><strong>${formatMathHtml(act.activityTitle)}</strong></div>
           <div class="content-text">${formatMathHtml(act.content)}</div>
           ${renderVisualHtml(act.imageUrl, act.imageCaption)}
           ${(() => {
@@ -58,7 +61,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
             return `
               <div class="activity-single-exercise" style="margin-top: 10px; border: 1.5px solid #facc15; border-radius: 8px; overflow: hidden; background: #fffbeb;">
                 <div style="padding: 5px 10px; background: #fef08a; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #fde047;">
-                  <strong style="color: #92400e; font-size: 12px;">✏️ ${escapeHtml(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ)</strong>
+                  <strong style="color: #92400e; font-size: 12px;">✏️ ${formatMathHtml(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ)</strong>
                   ${actEx.isPisa ? '<span class="pisa-badge">⭐ PISA</span>' : ''}
                 </div>
                 <div style="padding: 8px 10px; font-size: 12px; color: #1e293b; line-height: 1.5; background: #ffffff; border-bottom: 1px solid #e2e8f0;">
@@ -79,7 +82,7 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
           ${formatMathHtml(act.studentActivity)}
           ${actEx && actEx.solutionHint ? `
             <div style="margin-top: 8px; padding: 7px 9px; background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 6px; font-size: 11.5px;">
-              <div style="font-weight: bold; color: #15803d; margin-bottom: 3px;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${escapeHtml(actEx.title)}) ៖</div>
+              <div style="font-weight: bold; color: #15803d; margin-bottom: 3px;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${formatMathHtml(actEx.title)}) ៖</div>
               <div style="line-height: 1.5; color: #166534;">${formatMathHtml(actEx.solutionHint)}</div>
             </div>
           ` : ''}
@@ -879,32 +882,30 @@ export function generateStandaloneLessonPlanHTML(data: LessonPlanData, autoPrint
         : ''
     }
 
-    <!-- Signatures -->
-    <table class="signatures-table" style="table-layout: fixed; width: 100%;">
-      <tr style="page-break-inside: avoid; break-inside: avoid;">
-        <td class="sig-col" style="width: 33.33%; overflow: hidden;">
-          <div class="sig-title">បានឃើញ និងឯកភាព</div>
-          <div class="sig-date">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-          <div class="sig-sub">នាយក / នាយិកាសាលា</div>
-          <div class="sig-dots">....................................</div>
-          <div class="sig-name">ឈ្មោះ ៖ ${escapeHtml(teacherInfo.principalName || '....................................')}</div>
-        </td>
-        <td class="sig-col" style="width: 33.33%; overflow: hidden;">
-          <div class="sig-title">បានពិនិត្យត្រឹមត្រូវ</div>
-          <div class="sig-date">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-          <div class="sig-sub">ប្រធានក្រុមបច្ចេកទេស</div>
-          <div class="sig-dots">....................................</div>
-          <div class="sig-name">ឈ្មោះ ៖ ${escapeHtml(teacherInfo.headOfTechnicalTeam || '....................................')}</div>
-        </td>
-        <td class="sig-col" style="width: 33.33%; overflow: hidden;">
-          <div class="sig-sub">ធ្វើនៅ ${escapeHtml(teacherInfo.schoolName || '....................................')}</div>
-          <div class="sig-date">${escapeHtml(teacherInfo.date || 'ថ្ងៃទី.....ខែ.....ឆ្នាំ២០២៦')}</div>
-          <div class="sig-title" style="margin-top: 1px;">ហត្ថលេខា និងឈ្មោះគ្រូបង្រៀន</div>
-          <div class="sig-dots">....................................</div>
-          <div class="sig-name">ឈ្មោះ ៖ ${escapeHtml(teacherInfo.teacherName)}</div>
-        </td>
-      </tr>
-    </table>
+    <!-- Signatures (Exact Image 2 Stepped Layout) -->
+    <div style="width: 100%; margin-top: 12pt; page-break-inside: avoid; break-inside: avoid;">
+      <div style="width: 100%; display: flex; justify-content: flex-end; margin-bottom: 4pt;">
+        <div style="width: 48%; text-align: center; font-size: 10pt; line-height: 1.7; color: #000000;">
+          <div style="white-space: pre;">${escapeHtml(teacherInfo.lunarDateKhmer || 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០')}</div>
+          <div style="white-space: pre;">${escapeHtml(teacherInfo.date || 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦')}</div>
+        </div>
+      </div>
+      <table class="signatures-table" style="table-layout: fixed; width: 100%; border: none;">
+        <tr style="page-break-inside: avoid; break-inside: avoid; border: none;">
+          <td class="sig-col" style="width: 33.33%; border: none; vertical-align: top; text-align: center; padding-top: 38pt; padding-bottom: 36pt;">
+            <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">បានឃើញ និងឯកភាព</div>
+            <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">នាយកវិទ្យាល័យ</div>
+          </td>
+          <td class="sig-col" style="width: 33.34%; border: none; vertical-align: top; text-align: center; padding-top: 18pt; padding-bottom: 36pt;">
+            <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">បានឃើញ និងពិនិត្យ</div>
+            <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">គ្រូប្រឹក្សាគរុកោសល្យ</div>
+          </td>
+          <td class="sig-col" style="width: 33.33%; border: none; vertical-align: top; text-align: center; padding-top: 2pt; padding-bottom: 36pt;">
+            <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">គ្រូបង្រៀន</div>
+          </td>
+        </tr>
+      </table>
+    </div>
   </div>
 
   <script>
@@ -991,7 +992,7 @@ function renderStep3ExercisesHtml(exercises?: Step3Exercise[]): string {
 
 function normalizeStemText(raw?: string): string {
   if (!raw) return '';
-  return raw
+  return sanitizeLessonPlanText(raw)
     .replace(/\\r\\n/g, '\n')
     .replace(/\r\n/g, '\n')
     .replace(/\\n(?![a-zA-Z])/g, '\n')
@@ -1174,7 +1175,7 @@ function sanitizeFileName(str?: string): string {
 
 function formatMathWord(rawText?: string): string {
   if (!rawText) return '';
-  const normalized = rawText
+  const normalized = sanitizeLessonPlanText(rawText)
     .replace(/\\r\\n/g, '\n')
     .replace(/\r\n/g, '\n')
     .replace(/\\n(?![a-zA-Z])/g, '\n');
@@ -1292,6 +1293,7 @@ function renderVisualWord(imageUrl?: string, caption?: string): string {
 }
 
 export function generateStandaloneWordDoc(data: LessonPlanData): string {
+  const cleanData = sanitizeLessonPlanData(data);
   const {
     teacherInfo,
     generalInfo,
@@ -1300,7 +1302,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
     steps,
     assessment,
     selfReflection,
-  } = data;
+  } = cleanData;
 
   const knowledgeList = objectives.knowledge
     .map((k) => `<li style="margin-bottom: 3pt;">${formatMathWord(k)}</li>`)
@@ -1329,7 +1331,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
           ${formatMathWord(act.teacherActivity)}
           ${actEx ? `
             <div style="margin-top: 6pt; padding: 5pt; background-color: #fefce8; border: 1pt solid #fef08a;">
-              <strong style="color: #854d0e; font-size: 9.5pt;">✏️ ប្រធានលំហាត់ (គ្រូដាក់ - ${escapeHtml(actEx.title)}) ៖</strong>
+              <strong style="color: #854d0e; font-size: 9.5pt;">✏️ ប្រធានលំហាត់ (គ្រូដាក់ - ${formatMathWord(actEx.title)}) ៖</strong>
               <div style="font-size: 9.5pt; margin-top: 2pt;">${formatMathWord(actEx.question)}</div>
             </div>
           ` : ''}
@@ -1339,7 +1341,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             សកម្មភាព ${idx + 1} (${escapeHtml(act.time)})
           </div>
           <div style="font-weight: bold; color: #0c4a6e; margin-bottom: 3pt;">
-            ${escapeHtml(act.activityTitle)}
+            ${formatMathWord(act.activityTitle)}
           </div>
           <div style="margin-bottom: 4pt;">
             ${formatMathWord(act.content)}
@@ -1348,7 +1350,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
           ${actEx ? `
             <div style="margin-top: 6pt; border: 1pt solid #facc15; background-color: #fffbeb; padding: 5pt;">
               <div style="font-weight: bold; color: #92400e; font-size: 9.5pt; border-bottom: 1pt solid #fef08a; padding-bottom: 2pt; margin-bottom: 3pt;">
-                ✏️ ${escapeHtml(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ) ${actEx.isPisa ? '<span style="color:#b45309;">[PISA]</span>' : ''}
+                ✏️ ${formatMathWord(actEx.title)} (ប្រធាន &amp; ដំណោះស្រាយ) ${actEx.isPisa ? '<span style="color:#b45309;">[PISA]</span>' : ''}
               </div>
               <div style="font-size: 9.5pt; background: #ffffff; padding: 4pt; border: 0.5pt solid #e2e8f0; margin-bottom: 3pt;">
                 <strong style="color: #b45309;">ប្រធានលំហាត់៖</strong> ${formatMathWord(actEx.question)}
@@ -1365,7 +1367,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
           ${formatMathWord(act.studentActivity)}
           ${actEx && actEx.solutionHint ? `
             <div style="margin-top: 6pt; padding: 5pt; background-color: #f0fdf4; border: 1pt solid #86efac;">
-              <strong style="color: #166534; font-size: 9.5pt;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${escapeHtml(actEx.title)}) ៖</strong>
+              <strong style="color: #166534; font-size: 9.5pt;">💡 គន្លឹះ និងជំហានដោះស្រាយដែលសិស្សអនុវត្ត (${formatMathWord(actEx.title)}) ៖</strong>
               <div style="font-size: 9.5pt; color: #15803d; margin-top: 2pt;">${formatMathWord(actEx.solutionHint)}</div>
             </div>
           ` : ''}
@@ -1435,15 +1437,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
     <head>
       <meta charset="utf-8">
       <title>កិច្ចតែងការបង្រៀន - ${escapeHtml(generalInfo.subject)}</title>
-      <!--[if gte mso 9]>
-      <xml>
-        <w:WordDocument>
-          <w:View>Print</w:View>
-          <w:Zoom>100</w:Zoom>
-          <w:DoNotOptimizeForBrowser/>
-        </w:WordDocument>
-      </xml>
-      <![endif]-->
+${WORD_HTML_PROOFING_XML}
       <style>
         @page Section1 {
           size: 21.0cm 29.7cm; /* A4 */
@@ -1455,6 +1449,7 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
         div.Section1 {
           page: Section1;
         }
+${WORD_HTML_NO_PROOF_CSS}
         body {
           font-family: 'Khmer OS Siemreap', 'Siemreap', 'Kantumruy Pro', 'Khmer OS', 'Segoe UI', Arial, sans-serif;
           font-size: 10pt;
@@ -1773,40 +1768,31 @@ export function generateStandaloneWordDoc(data: LessonPlanData): string {
             : ''
         }
 
-        <!-- Section VI: Signatures in a native 3-column table (Word Safe & Compact - No Overflow) -->
-        <table width="100%" border="0" cellpadding="0" cellspacing="0" style="width: 100%; table-layout: fixed; border: none; margin-top: 8pt; page-break-inside: avoid; mso-line-break-inside: avoid; font-size: 9.5pt;">
+        <!-- Section VI: Signatures (Exact Image 2 Stepped Layout - Word Safe) -->
+        <table width="100%" border="0" cellpadding="0" cellspacing="0" style="width: 100%; table-layout: fixed; border: none; margin-top: 10pt; page-break-inside: avoid; mso-line-break-inside: avoid;">
+          <tr style="border: none;">
+            <td width="50%" style="width: 50%; border: none;">&nbsp;</td>
+            <td width="50%" colspan="2" align="center" valign="top" style="width: 50%; border: none; text-align: center; padding: 2pt 4pt 4pt 4pt; font-family: 'Khmer OS Siemreap', sans-serif; font-size: 9.5pt; color: #000000;">
+              <div style="white-space: pre; line-height: 1.6;">${escapeHtml(teacherInfo.lunarDateKhmer || 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០')}</div>
+              <div style="white-space: pre; line-height: 1.6;">${escapeHtml(teacherInfo.date || 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦')}</div>
+            </td>
+          </tr>
           <tr style="border: none; page-break-inside: avoid; mso-line-break-inside: avoid;">
-            <!-- Column 1: Principal -->
-            <td width="33%" align="center" valign="top" style="width: 33%; border: none; text-align: center; vertical-align: top; padding: 2pt 4pt; overflow: hidden;">
-              <div style="font-weight: bold; font-size: 10pt; color: #000000;">បានឃើញ និងឯកភាព</div>
-              <div style="font-size: 8.5pt; color: #475569; margin-top: 1pt;">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-              <div style="font-weight: bold; font-size: 9pt; color: #1e293b; margin-top: 1pt;">នាយក / នាយិកាសាលា</div>
-              <div style="margin-top: 20pt; font-family: Arial, sans-serif; letter-spacing: 0.5pt; color: #475569; font-size: 9pt;">..........................</div>
-              <div style="margin-top: 2pt; font-weight: bold; font-size: 9.5pt; color: #000000;">
-                ឈ្មោះ ៖ ${escapeHtml(teacherInfo.principalName || '....................................')}
-              </div>
+            <!-- Column 1 (Left, lowest): Principal -->
+            <td width="33%" align="center" valign="top" style="width: 33%; border: none; text-align: center; vertical-align: top; padding: 38pt 4pt 32pt 4pt;">
+              <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">បានឃើញ និងឯកភាព</div>
+              <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">នាយកវិទ្យាល័យ</div>
             </td>
 
-            <!-- Column 2: Technical Team Head -->
-            <td width="34%" align="center" valign="top" style="width: 34%; border: none; text-align: center; vertical-align: top; padding: 2pt 4pt; overflow: hidden;">
-              <div style="font-weight: bold; font-size: 10pt; color: #000000;">បានពិនិត្យត្រឹមត្រូវ</div>
-              <div style="font-size: 8.5pt; color: #475569; margin-top: 1pt;">ថ្ងៃទី..... ខែ..... ឆ្នាំ២០២៦</div>
-              <div style="font-weight: bold; font-size: 9pt; color: #1e293b; margin-top: 1pt;">ប្រធានក្រុមបច្ចេកទេស</div>
-              <div style="margin-top: 20pt; font-family: Arial, sans-serif; letter-spacing: 0.5pt; color: #475569; font-size: 9pt;">..........................</div>
-              <div style="margin-top: 2pt; font-weight: bold; font-size: 9.5pt; color: #000000;">
-                ឈ្មោះ ៖ ${escapeHtml(teacherInfo.headOfTechnicalTeam || '....................................')}
-              </div>
+            <!-- Column 2 (Center, middle): Pedagogical Advisor -->
+            <td width="34%" align="center" valign="top" style="width: 34%; border: none; text-align: center; vertical-align: top; padding: 18pt 4pt 32pt 4pt;">
+              <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">បានឃើញ និងពិនិត្យ</div>
+              <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">គ្រូប្រឹក្សាគរុកោសល្យ</div>
             </td>
 
-            <!-- Column 3: Teacher -->
-            <td width="33%" align="center" valign="top" style="width: 33%; border: none; text-align: center; vertical-align: top; padding: 2pt 4pt; overflow: hidden;">
-              <div style="font-size: 9pt; color: #000000;">ធ្វើនៅ ${escapeHtml(teacherInfo.schoolName || '....................................')}</div>
-              <div style="font-size: 8.5pt; color: #475569; margin-top: 1pt;">${escapeHtml(teacherInfo.date || 'ថ្ងៃទី.....ខែ.....ឆ្នាំ២០២៦')}</div>
-              <div style="font-weight: bold; font-size: 9pt; color: #1e293b; margin-top: 1pt;">ហត្ថលេខា និងឈ្មោះគ្រូបង្រៀន</div>
-              <div style="margin-top: 20pt; font-family: Arial, sans-serif; letter-spacing: 0.5pt; color: #475569; font-size: 9pt;">..........................</div>
-              <div style="margin-top: 2pt; font-weight: bold; font-size: 9.5pt; color: #000000;">
-                ឈ្មោះ ៖ ${escapeHtml(teacherInfo.teacherName)}
-              </div>
+            <!-- Column 3 (Right, highest): Teacher -->
+            <td width="33%" align="center" valign="top" style="width: 33%; border: none; text-align: center; vertical-align: top; padding: 2pt 4pt 32pt 4pt;">
+              <div style="font-family: 'Khmer OS Muol Light', 'Moul', serif; font-weight: bold; font-size: 10pt; line-height: 1.8; color: #000000;">គ្រូបង្រៀន</div>
             </td>
           </tr>
         </table>

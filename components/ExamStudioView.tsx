@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Sparkles,
@@ -34,6 +34,7 @@ import {
   ExamQuestionItem,
   ExamType,
   ExamTrack,
+  DifficultyKhmer,
   EXAM_TYPE_LABELS,
   KHMER_MONTHS,
   isPisaTargetGrade,
@@ -55,6 +56,10 @@ import {
   EXAM_AUTO_FOLDER_IDS,
   ExamAutoDocTab,
 } from '@/lib/workspace-folders';
+import {
+  needsMathVerification,
+  sanitizeExamPackageMath,
+} from '@/lib/exam-math-verifier';
 import { TeacherInfo } from '@/types/lesson-plan';
 import {
   ExamPaperSheet,
@@ -67,14 +72,16 @@ import {
   QuestionItemEditorModal,
   EditorFocusTab,
 } from '@/components/exam/QuestionItemEditorModal';
+import { expandItemsForQuestionCards } from '@/lib/question-card-model';
+import { retryChunkLoad } from '@/lib/dynamic-retry';
 
 const PisaDocumentsModal = dynamic(
-  () => import('@/components/exam/PisaDocumentsModal'),
+  () => retryChunkLoad(() => import('@/components/exam/PisaDocumentsModal')),
   { ssr: false }
 );
 
 const UploadExamModal = dynamic(
-  () => import('@/components/exam/UploadExamModal'),
+  () => retryChunkLoad(() => import('@/components/exam/UploadExamModal')),
   { ssr: false }
 );
 
@@ -244,6 +251,9 @@ export function ExamStudioView({
   const [selectedCardId, setSelectedCardId] = useState<string>('all');
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [verifyingItemId, setVerifyingItemId] = useState<string | null>(null);
+  const [isVerifyingAll, setIsVerifyingAll] = useState<boolean>(false);
+  const flaggedAutoVerifyIdsRef = useRef<Set<string>>(new Set());
+  const autoVerifyAttemptedRef = useRef<Set<string>>(new Set());
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [isAutoArchiving, setIsAutoArchiving] = useState<boolean>(false);
   const [lastArchivedInfo, setLastArchivedInfo] = useState<{
@@ -318,9 +328,21 @@ export function ExamStudioView({
           if (Array.isArray(parsed) && parsed.length > 0) {
             const normalizedCustom = parsed
               .filter((p) => !OFFICIAL_EXAM_SAMPLES.some((s) => s.id === p.id))
-              .map((p) => attachPisaIfMissing(p));
+              .map((p) => {
+                for (const it of p.items || []) {
+                  if (needsMathVerification(it)) {
+                    flaggedAutoVerifyIdsRef.current.add(it.id);
+                  }
+                }
+                return sanitizeExamPackageMath(attachPisaIfMissing(p));
+              });
             merged = [...normalizedCustom, ...OFFICIAL_EXAM_SAMPLES];
             setSavedPackages(merged);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizedCustom));
+            } catch {
+              // ignore quota
+            }
           }
         }
         if (initialPackageId) {
@@ -331,6 +353,8 @@ export function ExamStudioView({
             setGradeFilter('all');
             setSelectedCardId('all');
           }
+        } else if (merged.length > OFFICIAL_EXAM_SAMPLES.length) {
+          // Keep default first sample unless user picks from dropdown
         }
         if (initialDocTab) {
           setActiveDocTab(initialDocTab);
@@ -697,7 +721,7 @@ export function ExamStudioView({
     }
     const nextItems = activePackage.items.filter((it) => it.id !== id);
     syncPackageItems(nextItems);
-    if (selectedCardId === id) setSelectedCardId('all');
+    if (selectedCardId === id || selectedCardId.startsWith(`${id}__`)) setSelectedCardId('all');
     onNotify?.('info', 'បានលុបសំណួរ និងធ្វើសមកាលកម្មឯកសារទាំង ៤ រួចរាល់');
   };
 
@@ -706,10 +730,58 @@ export function ExamStudioView({
     syncPackageItems(nextItems);
   };
 
-  const handleVerifyExamItem = async (item: ExamQuestionItem) => {
+  const applyVerifiedItemUpdate = (
+    pkgId: string,
+    item: ExamQuestionItem,
+    verified: {
+      solutionSteps?: string[];
+      subItems?: ExamQuestionItem['subItems'];
+      finalAnswer?: string;
+      studentMistakeSolutions?: ExamQuestionItem['studentMistakeSolutions'];
+    }
+  ) => {
+    const updatedItem: ExamQuestionItem = {
+      ...item,
+      solutionSteps: verified.solutionSteps || item.solutionSteps,
+      subItems: verified.subItems ?? item.subItems,
+      finalAnswer: verified.finalAnswer || item.finalAnswer,
+      studentMistakeSolutions:
+        verified.studentMistakeSolutions ?? item.studentMistakeSolutions,
+    };
+    setActivePackage((prev) =>
+      prev.id === pkgId
+        ? {
+            ...prev,
+            items: prev.items.map((it) => (it.id === item.id ? updatedItem : it)),
+          }
+        : prev
+    );
+    setSavedPackages((prev) => {
+      const next = prev.map((p) =>
+        p.id === pkgId
+          ? {
+              ...p,
+              items: p.items.map((it) => (it.id === item.id ? updatedItem : it)),
+            }
+          : p
+      );
+      try {
+        const customOnly = next.filter((p) => !OFFICIAL_EXAM_SAMPLES.some((s) => s.id === p.id));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(customOnly));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  const handleVerifyExamItem = async (item: ExamQuestionItem, silent = false) => {
     if (verifyingItemId) return;
+    const targetPkgId = activePackage.id;
     setVerifyingItemId(item.id);
-    onNotify?.('info', `កំពុងឱ្យ AI គណនាផ្ទៀងផ្ទាត់សំណួរ ${item.orderLabel} ឡើងវិញពីដំបូង...`);
+    if (!silent) {
+      onNotify?.('info', `កំពុងឱ្យ AI គណនាផ្ទៀងផ្ទាត់សំណួរ ${item.orderLabel} ឡើងវិញពីដំបូង...`);
+    }
     try {
       const res = await fetch('/api/verify-exam-item', {
         method: 'POST',
@@ -723,15 +795,7 @@ export function ExamStudioView({
       });
       const data = await res.json();
       if (data.success && data.verified) {
-        const updatedItem: ExamQuestionItem = {
-          ...item,
-          solutionSteps: data.verified.solutionSteps || item.solutionSteps,
-          subItems: data.verified.subItems ?? item.subItems,
-          finalAnswer: data.verified.finalAnswer || item.finalAnswer,
-          studentMistakeSolutions:
-            data.verified.studentMistakeSolutions ?? item.studentMistakeSolutions,
-        };
-        handleQuickUpdateItem(updatedItem);
+        applyVerifiedItemUpdate(targetPkgId, item, data.verified);
         const summary = data.verified.correctionSummary
           ? ` — ${data.verified.correctionSummary}`
           : '';
@@ -739,15 +803,127 @@ export function ExamStudioView({
           'success',
           `បានផ្ទៀងផ្ទាត់ និងកែតម្រូវចម្លើយសំណួរ ${item.orderLabel} ត្រឹមត្រូវ ១០០% រួចរាល់${summary}`
         );
-      } else {
+      } else if (!silent) {
         onNotify?.('error', data.error || 'មិនអាចផ្ទៀងផ្ទាត់ចម្លើយបានទេ សូមសាកល្បងម្តងទៀត');
       }
     } catch {
-      onNotify?.('error', 'មានបញ្ហាភ្ជាប់ទៅម៉ាស៊ីន AI ដើម្បីផ្ទៀងផ្ទាត់ចម្លើយ');
+      if (!silent) {
+        onNotify?.('error', 'មានបញ្ហាភ្ជាប់ទៅម៉ាស៊ីន AI ដើម្បីផ្ទៀងផ្ទាត់ចម្លើយ');
+      }
     } finally {
       setVerifyingItemId(null);
     }
   };
+
+  const handleVerifyAllExamItems = async () => {
+    if (isVerifyingAll || verifyingItemId) return;
+    const targetPkgId = activePackage.id;
+    const itemsToVerify = [...activePackage.items];
+    if (itemsToVerify.length === 0) return;
+
+    setIsVerifyingAll(true);
+    onNotify?.(
+      'info',
+      `កំពុងឱ្យ AI ផ្ទៀងផ្ទាត់សុក្រឹតភាពចម្លើយទាំង ${toKhmerDigits(itemsToVerify.length)} សំណួរ...`
+    );
+    let fixedCount = 0;
+
+    try {
+      for (const item of itemsToVerify) {
+        setVerifyingItemId(item.id);
+        autoVerifyAttemptedRef.current.add(item.id);
+        try {
+          const res = await fetch('/api/verify-exam-item', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              item,
+              subject: activePackage.metadata.subject,
+              grade: activePackage.metadata.grade,
+              track: activePackage.metadata.track,
+            }),
+          });
+          const data = await res.json();
+          if (data.success && data.verified) {
+            applyVerifiedItemUpdate(targetPkgId, item, data.verified);
+            fixedCount += 1;
+          }
+        } catch {
+          // continue verifying remaining items
+        }
+      }
+      if (fixedCount > 0) {
+        onNotify?.(
+          'success',
+          `បានផ្ទៀងផ្ទាត់ និងកែតម្រូវអត្រាកំណែចំនួន ${toKhmerDigits(fixedCount)} សំណួរត្រឹមត្រូវ ១០០% រួចរាល់!`
+        );
+      } else {
+        onNotify?.('error', 'មិនអាចផ្ទៀងផ្ទាត់ចម្លើយបានទេ សូមសាកល្បងម្តងទៀត');
+      }
+    } finally {
+      setVerifyingItemId(null);
+      setIsVerifyingAll(false);
+    }
+  };
+
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
+  // Automatically re-verify any item in the active custom exam that exhibits broken math or algebra errors
+  useEffect(() => {
+    const isOfficialSample = OFFICIAL_EXAM_SAMPLES.some((s) => s.id === activePackage.id);
+    if (isOfficialSample || verifyingItemId || isVerifyingAll) return;
+
+    const brokenItems = activePackage.items.filter(
+      (it) =>
+        !autoVerifyAttemptedRef.current.has(it.id) &&
+        (flaggedAutoVerifyIdsRef.current.has(it.id) || needsMathVerification(it))
+    );
+    if (brokenItems.length === 0) return;
+
+    const targetItem = brokenItems[0];
+    autoVerifyAttemptedRef.current.add(targetItem.id);
+    flaggedAutoVerifyIdsRef.current.delete(targetItem.id);
+    let cancelled = false;
+
+    const runAutoFix = async () => {
+      const targetPkgId = activePackage.id;
+      setVerifyingItemId(targetItem.id);
+      try {
+        const res = await fetch('/api/verify-exam-item', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            item: targetItem,
+            subject: activePackage.metadata.subject,
+            grade: activePackage.metadata.grade,
+            track: activePackage.metadata.track,
+          }),
+        });
+        const data = await res.json();
+        if (!cancelled && data.success && data.verified) {
+          applyVerifiedItemUpdate(targetPkgId, targetItem, data.verified);
+          onNotifyRef.current?.(
+            'success',
+            `ប្រព័ន្ធបានផ្ទៀងផ្ទាត់ និងកែតម្រូវចម្លើយសំណួរ ${targetItem.orderLabel} ឱ្យត្រឹមត្រូវតាមគណិតវិទ្យាដោយស្វ័យប្រវត្តិ!`
+          );
+        }
+      } catch {
+        // silent fallback if offline
+      } finally {
+        if (!cancelled) {
+          setVerifyingItemId(null);
+        }
+      }
+    };
+
+    void runAutoFix();
+    return () => {
+      cancelled = true;
+    };
+  }, [activePackage, verifyingItemId, isVerifyingAll]);
 
   const handleOpenItemEditor = (item: ExamQuestionItem, focusTab: EditorFocusTab = 'paper') => {
     setEditingFocusTab(focusTab);
@@ -1045,7 +1221,7 @@ export function ExamStudioView({
         ? `ប្រឡងប្រចាំខែ ${genMonth}`
         : EXAM_TYPE_LABELS[genExamType];
     const trackTxt = genTrack !== 'ទូទៅ' ? ` ${genTrack}` : '';
-    const forcedDifficulty =
+    const forcedDifficulty: DifficultyKhmer | null =
       genDifficulty === 'easy'
         ? 'ងាយ'
         : genDifficulty === 'medium'
@@ -1109,6 +1285,14 @@ export function ExamStudioView({
   const mcqTotalCount = activePackage.items.filter((i) => i.format === 'mcq').length;
   const essayTotalCount = activePackage.items.filter((i) => i.format === 'essay').length;
   const pisaTotalCount = activePackage.items.filter((i) => i.isPisa).length;
+
+  const expandedCards = useMemo(
+    () => expandItemsForQuestionCards(activePackage.items),
+    [activePackage.items]
+  );
+  const cardMcqCount = expandedCards.filter((u) => u.cardItem.format === 'mcq').length;
+  const cardEssayCount = expandedCards.filter((u) => u.cardItem.format === 'essay').length;
+  const cardPisaCount = expandedCards.filter((u) => u.cardItem.isPisa).length;
 
   return (
     <div className="space-y-5">
@@ -2606,30 +2790,30 @@ export function ExamStudioView({
                   className="text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="all" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                    គ្រប់ទម្រង់ ({toKhmerDigits(activePackage.items.length)})
+                    គ្រប់ទម្រង់ ({toKhmerDigits(expandedCards.length)})
                   </option>
                   <option value="mcq" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                    ពហុជ្រើសរើស ({toKhmerDigits(mcqTotalCount)})
+                    ពហុជ្រើសរើស ({toKhmerDigits(cardMcqCount)})
                   </option>
                   <option value="essay" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                    សរសេរ ({toKhmerDigits(essayTotalCount)})
+                    សរសេរ ({toKhmerDigits(cardEssayCount)})
                   </option>
                   <option value="pisa" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                    តេស្ត PISA ({toKhmerDigits(pisaTotalCount)})
+                    តេស្ត PISA ({toKhmerDigits(cardPisaCount)})
                   </option>
                 </select>
 
                 <select
                   value={selectedCardId}
                   onChange={(e) => setSelectedCardId(e.target.value)}
-                  className="text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 font-semibold max-w-[200px] focus:outline-none focus:border-amber-500 cursor-pointer"
+                  className="text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50 px-3 py-2 font-semibold max-w-[220px] focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="all" className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                    បង្ហាញប័ណ្ណទាំងអស់
+                    បង្ហាញប័ណ្ណទាំងអស់ ({toKhmerDigits(expandedCards.length)})
                   </option>
-                  {activePackage.items.map((it) => (
-                    <option key={it.id} value={it.id} className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
-                      {it.orderLabel} ({it.code}){it.isPisa ? ' [PISA]' : ''}
+                  {expandedCards.map((unit) => (
+                    <option key={unit.cardId} value={unit.cardId} className="bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-50">
+                      {unit.cardItem.orderLabel} ({unit.cardItem.code}){unit.cardItem.isPisa ? ' [PISA]' : ''}
                     </option>
                   ))}
                 </select>
@@ -2691,6 +2875,8 @@ export function ExamStudioView({
               onJumpTo={handleJumpTo}
               onVerifyItem={handleVerifyExamItem}
               verifyingItemId={verifyingItemId}
+              onVerifyAllItems={handleVerifyAllExamItems}
+              isVerifyingAll={isVerifyingAll}
             />
           </div>
         )}

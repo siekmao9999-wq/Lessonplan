@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { LessonPlanData } from '@/types/lesson-plan';
 import { generatePedagogicalFallbackPlan } from '@/lib/pedagogical-generator';
 import { getStepIllustrations, generateActivityTailoredSvg } from '@/lib/step-illustrations';
+import { sanitizeLessonPlanText } from '@/lib/exam-math-verifier';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,12 +78,13 @@ export async function POST(req: NextRequest) {
 
 លក្ខណៈវិនិច្ឆ័យសំខាន់ៗបំផុតដែលត្រូវគោរពតាមយ៉ាងម៉ឺងម៉ាត់៖
 ១. **ទម្រង់សរសេរគណិតវិទ្យា និងវិទ្យាសាស្ត្រតាមបែប MathType/LaTeX ស្អាតបាត ១០០%**៖
-   - **សំខាន់បំផុត**៖ រាល់រូបមន្តគណិតវិទ្យា និមិត្តសញ្ញា អថេរ ($x, y, z, a, b, c, m, n$), ប្រមាណវិធីបូកដកគុណចែក ($+$, $-$, $\\times$, $\\div$, $\\pm$), ផលធៀប, ប្រភាគ ($\\frac{a}{b}$), ស្វ័យគុណ ($x^2, x^n$), សញ្ញាឬស ($\\sqrt{x}, \\sqrt{\\Delta}$), សញ្ញាផលបូក-ផលចែក, ត្រីកោណមាត្រ ($\\sin, \\cos, \\tan$), ដេរីវេ-អាំងតេក្រាល ($f'(x), \\int f(x) dx$), លីមីត ($\\lim_{x \\to 0}$), វ៉ិចទ័រ ($\\vec{u}$), ប្រព័ន្ធសមីការ ($\\begin{cases} ... \\end{cases}$), និងសញ្ញាខ្នាត ត្រូវតែសរសេរក្នុងសញ្ញា '$...$' (ឬ '$$...$$' សម្រាប់រូបមន្តធំ) ជានិច្ច!
+   - **សំខាន់បំផុត**៖ រាល់រូបមន្តគណិតវិទ្យា និមិត្តសញ្ញា អថេរ ($x, y, z, a, b, c, m, n$), ប្រមាណវិធីបូកដកគុណចែក ($+$, $-$, $\\times$, $\\div$, $\\pm$), ផលធៀប, ប្រភាគ ($\\frac{a}{b}$), ស្វ័យគុណ ($x^2, x^n$), សញ្ញាឬស ($\\sqrt{x}, \\sqrt{\\Delta}$), សញ្ញាផលបូក-ផលចែក, ត្រីកោណមាត្រ ($\\sin, \\cos, \\tan$), ដេរីវេ-អាំងតេក្រាល ($f'(x), \\int f(x) dx$), លីមីត ($\\lim_{x \\to 0}$), វ៉ិចទ័រ ($\\vec{u}$), ប្រព័ន្ធសមីការ ($\\begin{cases} ... \\end{cases}$), និងសញ្ញាខ្នាត ត្រូវតែសរសេរក្នុងសញ្ញា $...$ (ឬ $$...$$ សម្រាប់រូបមន្តធំ) ជានិច្ច!
+   - **ហាមដាច់ខាត**៖ មិនត្រូវដាក់សញ្ញាអញ្ញាតប្រកាស ' ' (single quotes) ជុំវិញ $...$ ឬជុំវិញលេខធម្មតាឡើយ (ឧទាហរណ៍៖ ហាមសរសេរ '$3$' ឬ '123' ឬ '$1+2=3$')! ហើយចំពោះលេខធម្មតាដែលគ្មានប្រមាណវិធី ឬនៅក្នុងចំណងជើងសកម្មភាព (activityTitle / title) ដូចជា 3, 9, 123 សូមសរសេរជាលេខធម្មតាដោយមិនចាំបាច់ដាក់សញ្ញា $...$ ឡើយ។
    - ឧទាហរណ៍ជាក់ស្តែងតាមកម្រិតថ្នាក់៖
-     + បឋមសិក្សា៖ '$28 + 35 = 63$', '$\\frac{1}{2} + \\frac{1}{3} = \\frac{5}{6}$', '$20\\% \\times 40\\,000 = 8\\,000\\text{៛}$'
-     + អនុវិទ្យាល័យ៖ '$\\sin \\hat{B} = \\frac{AC}{BC}$', '$\\begin{cases} 2x + y = 7 \\\\ x - y = 2 \\end{cases}$', '$c^2 = a^2 + b^2$', '$\\Delta = b^2 - 4ac$'
-     + វិទ្យាល័យ៖ '$f'(x) = 6x^2 - 10x + 4$', '$\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$', '$\\int (3x^2 + 2x) dx = x^3 + x^2 + C$', '$\\vec{u} \\cdot \\vec{v} = |\\vec{u}| |\\vec{v}| \\cos \\theta$'
-   - ការសរសេរក្នុង '$...$' គឺចាំបាច់ដើម្បីឱ្យប្រព័ន្ធបង្ហាញ Font MathType ស្អាតបាត ទាំងលើអេក្រង់ ពេលបោះពុម្ព និងពេលទាញយកជាឯកសារ Word (.doc)។
+     + បឋមសិក្សា៖ $28 + 35 = 63$, $\\frac{1}{2} + \\frac{1}{3} = \\frac{5}{6}$, $20\\% \\times 40\\,000 = 8\\,000\\text{៛}$
+     + អនុវិទ្យាល័យ៖ $\\sin \\hat{B} = \\frac{AC}{BC}$, $\\begin{cases} 2x + y = 7 \\\\ x - y = 2 \\end{cases}$, $c^2 = a^2 + b^2$, $\\Delta = b^2 - 4ac$
+     + វិទ្យាល័យ៖ $f'(x) = 6x^2 - 10x + 4$, $\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1$, $\\int (3x^2 + 2x) dx = x^3 + x^2 + C$, $\\vec{u} \\cdot \\vec{v} = |\\vec{u}| |\\vec{v}| \\cos \\theta$
+   - ការសរសេរក្នុង $...$ (ដោយគ្មានសញ្ញា ' ជុំវិញ) គឺចាំបាច់ដើម្បីឱ្យប្រព័ន្ធបង្ហាញ Font MathType ស្អាតបាត ទាំងលើអេក្រង់ ពេលបោះពុម្ព និងពេលទាញយកជាឯកសារ Word (.docx)។
 ២. **កែតម្រូវកម្រិតលំបាកនៃលំហាត់តាមកម្រិតសិស្ស (Difficulty Adaptation)**៖
 ${difficultyPromptDetails}
 ៣. **ដាក់ខ្លឹមសារមេរៀនចូលទៅក្នុង «សកម្មភាពគ្រូ» និង «សកម្មភាពសិស្ស» (Content-Rich Activities)**៖
@@ -303,12 +305,13 @@ ${customPrompt ? `\nសំណូមពរ ឬព័ត៌មានបន្ថ�
     try {
       const sanitizeAiStrings = (val: any): any => {
         if (typeof val === 'string') {
-          return val
+          const fixedDegrees = val
             .replace(/\\r\\n/g, '\n')
             .replace(/\\n(?![a-zA-Z])/g, '\n')
             .replace(/\^\{\s*\\circ\s*\}\s*([CF])(?![a-zA-Z])/g, '^{\\circ}\\text{$1}')
             .replace(/\^\\circ\s*([CF])(?![a-zA-Z])/g, '^{\\circ}\\text{$1}')
             .replace(/\\circ([CF])(?![a-zA-Z])/g, '\\circ\\text{$1}');
+          return sanitizeLessonPlanText(fixedDegrees);
         }
         if (Array.isArray(val)) return val.map(sanitizeAiStrings);
         if (val && typeof val === 'object') {

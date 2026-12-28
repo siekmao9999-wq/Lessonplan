@@ -21,6 +21,8 @@ import {
   MathRadical,
 } from 'docx';
 import { LessonPlanData, Step3Activity, Step3Exercise } from '@/types/lesson-plan';
+import { repairBrokenMultilineMath, sanitizeLessonPlanData } from '@/lib/exam-math-verifier';
+import { applyNoProofToDocx, buildNoProofStyles } from '@/lib/docx-proofing';
 
 // Colors (Hex without '#')
 const COLOR_PRIMARY = '0284C7'; // Sky-600
@@ -617,6 +619,7 @@ function processPlainSegment(
           bold: options.bold,
           italics: options.italics,
           color: defaultColor,
+          noProof: true,
         })
       );
       workingLine = workingLine.slice(bulletMatch[1].length);
@@ -670,6 +673,7 @@ function processPlainSegment(
             bold: options.bold,
             italics: options.italics,
             color: defaultColor,
+            noProof: true,
           })
         );
       }
@@ -689,6 +693,7 @@ function processPlainSegment(
           bold: options.bold,
           italics: options.italics,
           color: defaultColor,
+          noProof: true,
         })
       );
     }
@@ -712,21 +717,7 @@ export function textToParagraphChildren(
   if (!normalized) return [];
 
   // Repair any broken multiline inline $...$ spans where an operator was replaced by newlines
-  const text =
-    normalized.includes('$') && normalized.includes('\n')
-      ? normalized.replace(/(?<!\$)\$(?!\$)([^$\u1780-\u17FF]+?)\$(?!\$)/g, (full, inner: string) => {
-          if (!inner.includes('\n')) return full;
-          const fixed = inner
-            .replace(
-              /([0-9a-zA-Z\)\]\}\|])[\t ]*\n+[\t ]*(?=(?:[0-9a-zA-Z\(\[\-\+]|\\(?:frac|dfrac|sqrt|sin|cos|tan|ln|log|lim|int|sum|vec|left|pi|Delta)))/g,
-              '$1 = '
-            )
-            .replace(/\s*\n+\s*/g, ' ')
-            .replace(/\s{2,}/g, ' ')
-            .trim();
-          return `$${fixed}$`;
-        })
-      : normalized;
+  const text = repairBrokenMultilineMath(normalized);
 
   const defaultFont = options.font || 'Khmer OS Siemreap';
   const defaultSize = options.size || 22; // 11pt
@@ -836,7 +827,8 @@ function createSectionTitle(title: string): Paragraph {
 }
 
 export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Promise<Blob> {
-  const { teacherInfo, generalInfo, objectives, materials, steps, assessment, selfReflection } = plan;
+  const cleanPlan = sanitizeLessonPlanData(plan);
+  const { teacherInfo, generalInfo, objectives, materials, steps, assessment, selfReflection } = cleanPlan;
 
   // Try to load school logo
   const logoBytes = await fetchImageData(teacherInfo.schoolLogoUrl || '/assets/aistudio/skun_school_logo.png');
@@ -1062,7 +1054,7 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
             new Paragraph({
               children: [
                 new TextRun({ text: 'ចំណងជើងរង ៖ ', bold: true, font: 'Khmer OS Siemreap', size: 21, color: COLOR_PRIMARY_DARK }),
-                new TextRun({ text: generalInfo.subTopic, bold: true, font: 'Khmer OS Siemreap', size: 21, color: COLOR_TEXT }),
+                ...textToParagraphChildren(generalInfo.subTopic, { bold: true, font: 'Khmer OS Siemreap', size: 21, color: COLOR_TEXT }),
               ],
             }),
           ],
@@ -1419,29 +1411,26 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
             }),
             new Paragraph({
               alignment: AlignmentType.CENTER,
-              children: [
-                new TextRun({
-                  text: generalInfo.chapter ? `${generalInfo.chapter}៖ ${generalInfo.lessonTitle}` : generalInfo.lessonTitle,
+              children: textToParagraphChildren(
+                generalInfo.chapter ? `${generalInfo.chapter}៖ ${generalInfo.lessonTitle}` : generalInfo.lessonTitle,
+                {
                   bold: true,
                   font: 'Khmer OS Muol Light',
                   size: 22,
                   color: COLOR_TEXT,
-                }),
-              ],
+                }
+              ),
             }),
             ...(generalInfo.subTopic
               ? [
                   new Paragraph({
                     alignment: AlignmentType.CENTER,
-                    children: [
-                      new TextRun({
-                        text: generalInfo.subTopic,
-                        bold: true,
-                        font: 'Khmer OS Siemreap',
-                        size: 20,
-                        color: COLOR_PRIMARY_DARK,
-                      }),
-                    ],
+                    children: textToParagraphChildren(generalInfo.subTopic, {
+                      bold: true,
+                      font: 'Khmer OS Siemreap',
+                      size: 20,
+                      color: COLOR_PRIMARY_DARK,
+                    }),
                   }),
                 ]
               : []),
@@ -1503,8 +1492,7 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
                     new Paragraph({
                       spacing: { before: 80, after: 30 },
                       children: [
-                        new TextRun({
-                          text: `✏️ ប្រធានលំហាត់ (គ្រូដាក់ - ${actEx.title}) ៖`,
+                        ...textToParagraphChildren(`✏️ ប្រធានលំហាត់ (គ្រូដាក់ - ${actEx.title}) ៖`, {
                           bold: true,
                           font: 'Khmer OS Siemreap',
                           size: 19,
@@ -1531,7 +1519,12 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
               }),
               new Paragraph({
                 spacing: { before: 40, after: 40 },
-                children: [new TextRun({ text: act.activityTitle, bold: true, font: 'Khmer OS Siemreap', size: 20, color: COLOR_TEXT })],
+                children: textToParagraphChildren(act.activityTitle, {
+                  bold: true,
+                  font: 'Khmer OS Siemreap',
+                  size: 20,
+                  color: COLOR_TEXT,
+                }),
               }),
               ...multilineToParagraphs(act.content, { spacingBefore: 40 }),
               ...(actEx
@@ -1539,7 +1532,12 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
                     new Paragraph({
                       spacing: { before: 80, after: 30 },
                       children: [
-                        new TextRun({ text: `✏️ ${actEx.title} `, bold: true, font: 'Khmer OS Siemreap', size: 20, color: COLOR_PRIMARY_DARK }),
+                        ...textToParagraphChildren(`✏️ ${actEx.title} `, {
+                          bold: true,
+                          font: 'Khmer OS Siemreap',
+                          size: 20,
+                          color: COLOR_PRIMARY_DARK,
+                        }),
                         ...(actEx.isPisa
                           ? [new TextRun({ text: ' [⭐ ស្តង់ដារ PISA]', bold: true, font: 'Khmer OS Siemreap', size: 18, color: COLOR_PISA })]
                           : []),
@@ -1572,15 +1570,15 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
                 ? [
                     new Paragraph({
                       spacing: { before: 80, after: 30 },
-                      children: [
-                        new TextRun({
-                          text: `💡 គន្លឹះ & ជំហានដោះស្រាយ (សិស្សអនុវត្ត - ${actEx.title}) ៖`,
+                      children: textToParagraphChildren(
+                        `💡 គន្លឹះ & ជំហានដោះស្រាយ (សិស្សអនុវត្ត - ${actEx.title}) ៖`,
+                        {
                           bold: true,
                           font: 'Khmer OS Siemreap',
                           size: 19,
                           color: COLOR_SUCCESS,
-                        }),
-                      ],
+                        }
+                      ),
                     }),
                     ...multilineToParagraphs(actEx.solutionHint, { size: 19, color: COLOR_SUCCESS }),
                   ]
@@ -1793,7 +1791,11 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
     );
   }
 
-  // 9. Section VI: Official 3-Column Signatures Block (Matching Original Cambodian Standard)
+  // 9. Section VI: Official Stepped 3-Column Signatures Block (Exact Image 2 Layout)
+  const lunarLineText =
+    teacherInfo.lunarDateKhmer || 'ថ្ងៃ         ខែ         ឆ្នាំមមីអដ្ឋស័ក ព.ស.២៥៧០';
+  const solarLineText = teacherInfo.date || 'ស្គន់, ថ្ងៃទី     ខែ   ធ្នូ   ឆ្នាំ ២០២៦';
+
   const signaturesTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: {
@@ -1805,31 +1807,24 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
       insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
     },
     rows: [
+      // Row 1: Top-right Lunar & Solar dates (aligned cleanly over the right side)
       new TableRow({
         children: [
-          // Column 1: Head of Technical Team (Left)
           new TableCell({
-            width: { size: 33, type: WidthType.PERCENTAGE },
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            children: [new Paragraph({ children: [] })],
+          }),
+          new TableCell({
+            width: { size: 50, type: WidthType.PERCENTAGE },
+            columnSpan: 2,
             children: [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
+                spacing: { before: 120, after: 40 },
                 children: [
                   new TextRun({
-                    text: teacherInfo.date || 'ត្រូវនឹងថ្ងៃទី០៣ ខែវិច្ឆិកា ឆ្នាំ២០២៦',
+                    text: lunarLineText,
                     font: 'Khmer OS Siemreap',
-                    size: 19,
-                    color: COLOR_MUTED,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 40, after: 280 },
-                children: [
-                  new TextRun({
-                    text: 'ប្រធានក្រុមបច្ចេកទេស',
-                    font: 'Khmer OS Muol Light',
-                    bold: true,
                     size: 20,
                     color: COLOR_TEXT,
                   }),
@@ -1837,23 +1832,11 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
+                spacing: { before: 0, after: 80 },
                 children: [
                   new TextRun({
-                    text: '....................................',
-                    font: 'Arial',
-                    size: 18,
-                    color: COLOR_BORDER,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 60 },
-                children: [
-                  new TextRun({
-                    text: `ឈ្មោះ ៖ ${teacherInfo.headOfTechnicalTeam || '....................................'}`,
+                    text: solarLineText,
                     font: 'Khmer OS Siemreap',
-                    bold: true,
                     size: 20,
                     color: COLOR_TEXT,
                   }),
@@ -1861,13 +1844,18 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
               }),
             ],
           }),
-
-          // Column 2: Principal Approval (Center)
+        ],
+      }),
+      // Row 2: Stepped 3-party Moul titles (Left lowest, Center middle, Right highest)
+      new TableRow({
+        children: [
+          // Column 1 (Left, lowest): Principal
           new TableCell({
-            width: { size: 34, type: WidthType.PERCENTAGE },
+            width: { size: 33, type: WidthType.PERCENTAGE },
             children: [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
+                spacing: { before: 720, after: 40 },
                 children: [
                   new TextRun({
                     text: 'បានឃើញ និងឯកភាព',
@@ -1880,35 +1868,11 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
-                spacing: { before: 40, after: 280 },
+                spacing: { before: 0, after: 720 },
                 children: [
                   new TextRun({
                     text: 'នាយកវិទ្យាល័យ',
-                    font: 'Khmer OS Siemreap',
-                    bold: true,
-                    size: 20,
-                    color: COLOR_TEXT,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                children: [
-                  new TextRun({
-                    text: '....................................',
-                    font: 'Arial',
-                    size: 18,
-                    color: COLOR_BORDER,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 60 },
-                children: [
-                  new TextRun({
-                    text: `ឈ្មោះ ៖ ${teacherInfo.principalName || 'ទូច ឃីម'}`,
-                    font: 'Khmer OS Siemreap',
+                    font: 'Khmer OS Muol Light',
                     bold: true,
                     size: 20,
                     color: COLOR_TEXT,
@@ -1918,55 +1882,16 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
             ],
           }),
 
-          // Column 3: Teacher (Right)
+          // Column 2 (Center, middle): Pedagogical Advisor
           new TableCell({
-            width: { size: 33, type: WidthType.PERCENTAGE },
+            width: { size: 34, type: WidthType.PERCENTAGE },
             children: [
-              ...(teacherInfo.lunarDateKhmer
-                ? [
-                    new Paragraph({
-                      alignment: AlignmentType.CENTER,
-                      children: [
-                        new TextRun({
-                          text: teacherInfo.lunarDateKhmer,
-                          font: 'Khmer OS Siemreap',
-                          size: 18,
-                          color: COLOR_MUTED,
-                        }),
-                      ],
-                    }),
-                  ]
-                : [
-                    new Paragraph({
-                      alignment: AlignmentType.CENTER,
-                      children: [
-                        new TextRun({
-                          text: `ធ្វើនៅ ${teacherInfo.schoolName || 'វិទ្យាល័យ ហ៊ុន សែន ស្គន់'}`,
-                          font: 'Khmer OS Siemreap',
-                          size: 19,
-                          color: COLOR_MUTED,
-                        }),
-                      ],
-                    }),
-                  ]),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
-                spacing: { before: 20 },
+                spacing: { before: 360, after: 40 },
                 children: [
                   new TextRun({
-                    text: teacherInfo.date || 'ត្រូវនឹងថ្ងៃទី០៤ ខែវិច្ឆិកា ឆ្នាំ២០២៦',
-                    font: 'Khmer OS Siemreap',
-                    size: 19,
-                    color: COLOR_MUTED,
-                  }),
-                ],
-              }),
-              new Paragraph({
-                alignment: AlignmentType.CENTER,
-                spacing: { before: 40, after: 280 },
-                children: [
-                  new TextRun({
-                    text: 'គ្រូបង្រៀន',
+                    text: 'បានឃើញ និងពិនិត្យ',
                     font: 'Khmer OS Muol Light',
                     bold: true,
                     size: 20,
@@ -1976,22 +1901,31 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
               }),
               new Paragraph({
                 alignment: AlignmentType.CENTER,
+                spacing: { before: 0, after: 720 },
                 children: [
                   new TextRun({
-                    text: '....................................',
-                    font: 'Arial',
-                    size: 18,
-                    color: COLOR_BORDER,
+                    text: 'គ្រូប្រឹក្សាគរុកោសល្យ',
+                    font: 'Khmer OS Muol Light',
+                    bold: true,
+                    size: 20,
+                    color: COLOR_TEXT,
                   }),
                 ],
               }),
+            ],
+          }),
+
+          // Column 3 (Right, highest): Teacher
+          new TableCell({
+            width: { size: 33, type: WidthType.PERCENTAGE },
+            children: [
               new Paragraph({
                 alignment: AlignmentType.CENTER,
-                spacing: { before: 60 },
+                spacing: { before: 40, after: 720 },
                 children: [
                   new TextRun({
-                    text: `ឈ្មោះ ៖ ${teacherInfo.teacherName}`,
-                    font: 'Khmer OS Siemreap',
+                    text: 'គ្រូបង្រៀន',
+                    font: 'Khmer OS Muol Light',
                     bold: true,
                     size: 20,
                     color: COLOR_TEXT,
@@ -2005,48 +1939,44 @@ export async function generateStructuredLessonPlanDocx(plan: LessonPlanData): Pr
     ],
   });
 
-  // Build the complete docx document
-  const doc = new Document({
-    styles: {
-      default: {
-        document: {
-          run: {
-            font: 'Khmer OS Siemreap',
-            size: 22, // 11pt
-            color: COLOR_TEXT,
-          },
-        },
-      },
-    },
-    sections: [
-      {
-        properties: {
-          page: {
-            margin: {
-              top: 720, // 0.5 in
-              bottom: 720,
-              left: 900, // ~0.62 in
-              right: 900,
+  // Build the complete docx document with proofing disabled across every page/run
+  const doc = applyNoProofToDocx(
+    new Document({
+      styles: buildNoProofStyles({
+        font: 'Khmer OS Siemreap',
+        size: 22, // 11pt
+        color: COLOR_TEXT,
+      }),
+      sections: [
+        {
+          properties: {
+            page: {
+              margin: {
+                top: 720, // 0.5 in
+                bottom: 720,
+                left: 900, // ~0.62 in
+                right: 900,
+              },
             },
           },
+          children: [
+            headerTable,
+            titleParagraph,
+            subtitleParagraph,
+            metaTable,
+            ...objectivesParagraphs,
+            ...materialsParagraphs,
+            createSectionTitle('III. ដំណើរការបង្រៀន និងរៀន (Teaching and Learning Process)'),
+            teachingProcessTable,
+            ...assessmentParagraphs,
+            ...reflectionParagraphs,
+            new Paragraph({ spacing: { before: 200 } }),
+            signaturesTable,
+          ],
         },
-        children: [
-          headerTable,
-          titleParagraph,
-          subtitleParagraph,
-          metaTable,
-          ...objectivesParagraphs,
-          ...materialsParagraphs,
-          createSectionTitle('III. ដំណើរការបង្រៀន និងរៀន (Teaching and Learning Process)'),
-          teachingProcessTable,
-          ...assessmentParagraphs,
-          ...reflectionParagraphs,
-          new Paragraph({ spacing: { before: 200 } }),
-          signaturesTable,
-        ],
-      },
-    ],
-  });
+      ],
+    })
+  );
 
   return await Packer.toBlob(doc);
 }

@@ -26,7 +26,7 @@ import {
   Send,
   Database,
 } from 'lucide-react';
-import { UserProfile, ManagedLessonPlanRecord, PlanStatus, UserRole } from '@/types/auth';
+import { UserProfile, ManagedLessonPlanRecord, PlanStatus } from '@/types/auth';
 import { LessonPlanData } from '@/types/lesson-plan';
 
 interface AdminDashboardModalProps {
@@ -38,6 +38,7 @@ interface AdminDashboardModalProps {
   onReviewPlan: (planId: string, status: PlanStatus, feedback?: string) => void;
   onSelectPlanToView: (plan: LessonPlanData) => void;
   onUpdateUsers: (users: UserProfile[]) => void;
+  onRemoveUser?: (userId: string) => void;
   onOpenSupabaseModal?: () => void;
 }
 
@@ -50,6 +51,7 @@ export function AdminDashboardModal({
   onReviewPlan,
   onSelectPlanToView,
   onUpdateUsers,
+  onRemoveUser,
   onOpenSupabaseModal,
 }: AdminDashboardModalProps) {
   const [activeTab, setActiveTab] = useState<'review' | 'teachers' | 'stats' | 'settings'>('review');
@@ -60,13 +62,20 @@ export function AdminDashboardModal({
   const [feedbackPlanId, setFeedbackPlanId] = useState<string | null>(null);
   const [feedbackText, setFeedbackText] = useState('');
 
-  // New Teacher Modal
+  // New Teacher Form
   const [showAddTeacher, setShowAddTeacher] = useState(false);
   const [newTeacherName, setNewTeacherName] = useState('');
-  const [newTeacherRole, setNewTeacherRole] = useState<UserRole>('user');
   const [newTeacherPhone, setNewTeacherPhone] = useState('');
   const [newTeacherSubject, setNewTeacherSubject] = useState('រូបវិទ្យា');
   const [newTeacherGrade, setNewTeacherGrade] = useState('ថ្នាក់ទី១០');
+
+  // Inline rename state (for the single Admin)
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [editingScope, setEditingScope] = useState<'header' | 'table' | null>(null);
+  const [editingName, setEditingName] = useState('');
+
+  // Inline remove confirmation state (for User accounts)
+  const [confirmRemoveUserId, setConfirmRemoveUserId] = useState<string | null>(null);
 
   // Filter plans based on status and search query
   const filteredPlans = useMemo(() => {
@@ -139,21 +148,41 @@ export function AdminDashboardModal({
     }
   };
 
-  const handleToggleUserRole = (userId: string) => {
-    const target = allUsers.find((u) => u.id === userId);
-    if (target?.isPermanentAdmin) {
-      return; // Cannot demote permanent admin
+  const isUserAdmin = (user: UserProfile) => Boolean(user.isPermanentAdmin || user.role === 'admin');
+
+  const startRename = (user: UserProfile, scope: 'header' | 'table') => {
+    setConfirmRemoveUserId(null);
+    setEditingUserId(user.id);
+    setEditingScope(scope);
+    setEditingName(user.name);
+  };
+
+  const cancelRename = () => {
+    setEditingUserId(null);
+    setEditingScope(null);
+    setEditingName('');
+  };
+
+  const saveRename = (userId: string) => {
+    const trimmed = editingName.trim();
+    if (!trimmed) {
+      cancelRename();
+      return;
     }
-    const updated = allUsers.map((u) => {
-      if (u.id === userId) {
-        return {
-          ...u,
-          role: u.role === 'admin' ? ('user' as UserRole) : ('admin' as UserRole),
-        };
-      }
-      return u;
-    });
+    const updated = allUsers.map((u) => (u.id === userId ? { ...u, name: trimmed } : u));
     onUpdateUsers(updated);
+    cancelRename();
+  };
+
+  const handleConfirmRemove = (userId: string) => {
+    const target = allUsers.find((u) => u.id === userId);
+    if (!target || isUserAdmin(target)) return;
+    if (onRemoveUser) {
+      onRemoveUser(userId);
+    } else {
+      onUpdateUsers(allUsers.filter((u) => u.id !== userId));
+    }
+    setConfirmRemoveUserId(null);
   };
 
   const handleAddNewTeacherSubmit = (e: React.FormEvent) => {
@@ -163,7 +192,8 @@ export function AdminDashboardModal({
     const newTeacher: UserProfile = {
       id: `teacher-${Date.now()}`,
       name: newTeacherName.trim(),
-      role: newTeacherRole,
+      role: 'user',
+      isPermanentAdmin: false,
       email: `${newTeacherName.replace(/\s+/g, '').toLowerCase()}@krouplan.edu.kh`,
       phoneNumber: newTeacherPhone.trim(),
       schoolName: currentUser.schoolName,
@@ -179,17 +209,19 @@ export function AdminDashboardModal({
     setShowAddTeacher(false);
   };
 
+  const headerAdminUser = allUsers.find((u) => isUserAdmin(u)) || currentUser;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs overflow-y-auto no-print">
       <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-5xl w-full shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-3 text-slate-900 dark:text-slate-100 flex flex-col max-h-[94vh]">
         {/* Modal Header */}
         <div className="bg-gradient-to-r from-purple-900 via-indigo-950 to-slate-950 text-white p-4 sm:p-5 px-6 flex items-center justify-between shadow-xs">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-lg shadow-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 shrink-0 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold text-lg shadow-md">
               👑
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-moul text-sm sm:text-base text-white">
                   ផ្ទាំងគ្រប់គ្រងរដ្ឋបាល & នាយកសាលា (Admin Dashboard)
                 </h3>
@@ -197,12 +229,53 @@ export function AdminDashboardModal({
                   MoEYS Standard
                 </span>
               </div>
-              <p className="text-xs text-purple-200 mt-0.5">
-                {currentUser.schoolName} • នាយកគ្រប់គ្រង៖{' '}
-                <strong>
-                  {currentUser.name} {currentUser.isPermanentAdmin ? '(Admin អចិន្ត្រៃយ៍)' : ''}
-                </strong>
-              </p>
+              <div className="text-xs text-purple-200 mt-0.5 flex items-center gap-2 flex-wrap">
+                <span>{currentUser.schoolName} • Admin៖</span>
+                {editingUserId === headerAdminUser.id && editingScope === 'header' ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') saveRename(headerAdminUser.id);
+                        if (e.key === 'Escape') cancelRename();
+                      }}
+                      className="bg-white/15 border border-purple-300 rounded px-2 py-0.5 text-xs font-bold text-white placeholder:text-purple-200 focus:outline-none focus:ring-1 focus:ring-amber-300"
+                      placeholder="បញ្ចូលឈ្មោះ Admin..."
+                    />
+                    <button
+                      type="button"
+                      onClick={() => saveRename(headerAdminUser.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-600 text-white text-[10.5px] font-bold cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" />
+                      <span>រក្សាទុក</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={cancelRename}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white text-[10.5px] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <strong className="text-white">{headerAdminUser.name}</strong>
+                    <button
+                      type="button"
+                      onClick={() => startRename(headerAdminUser, 'header')}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-amber-200 text-[10.5px] font-semibold transition cursor-pointer"
+                      title="ប្តូរឈ្មោះ Admin"
+                    >
+                      <Edit2 className="w-3 h-3" />
+                      <span>ប្តូរឈ្មោះ</span>
+                    </button>
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <button
@@ -462,10 +535,10 @@ export function AdminDashboardModal({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                 <div>
                   <h4 className="font-bold text-slate-900 dark:text-white text-sm">
-                    បញ្ជីគ្រូបង្រៀន និងអ្នកគ្រប់គ្រង ({allUsers.length} នាក់)
+                    បញ្ជី Admin និង User ({allUsers.length} គណនី)
                   </h4>
                   <p className="text-[11px] text-slate-500">
-                    លោកនាយកអាចកែប្រែតួនាទី (Admin ↔ User) ឬបន្ថែមគ្រូបង្រៀនថ្មីបាន។
+                    មាន Admin តែ ១ ប៉ុណ្ណោះ (អាចប្តូរឈ្មោះបាន) • គណនីផ្សេងទៀតទាំងអស់ជា User (អាចលុប/Remove បាន)។
                   </p>
                 </div>
                 <button
@@ -474,7 +547,7 @@ export function AdminDashboardModal({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg text-xs shadow-xs cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  <span>{showAddTeacher ? 'បិទបែបបទ' : '+ បន្ថែមគ្រូថ្មី'}</span>
+                  <span>{showAddTeacher ? 'បិទបែបបទ' : '+ បន្ថែម User ថ្មី'}</span>
                 </button>
               </div>
 
@@ -485,7 +558,7 @@ export function AdminDashboardModal({
                   className="bg-purple-50/60 dark:bg-purple-950/30 p-4 rounded-xl border border-purple-200 dark:border-purple-800 space-y-3"
                 >
                   <div className="font-bold text-purple-950 dark:text-purple-200 text-xs">
-                    ✍️ បញ្ចូលព័ត៌មានគ្រូបង្រៀនថ្មី
+                    ✍️ បញ្ចូលព័ត៌មាន User (គ្រូបង្រៀនថ្មី)
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
@@ -505,14 +578,9 @@ export function AdminDashboardModal({
                       <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                         តួនាទី
                       </label>
-                      <select
-                        value={newTeacherRole}
-                        onChange={(e) => setNewTeacherRole(e.target.value as UserRole)}
-                        className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg p-2 text-xs font-semibold"
-                      >
-                        <option value="user">👨‍🏫 User (គ្រូបង្រៀន)</option>
-                        <option value="admin">👑 Admin (នាយក/រដ្ឋបាល)</option>
-                      </select>
+                      <div className="w-full bg-sky-50/80 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 rounded-lg p-2 text-xs font-semibold text-sky-800 dark:text-sky-200">
+                        👨‍🏫 User (គ្រូបង្រៀន)
+                      </div>
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -576,27 +644,59 @@ export function AdminDashboardModal({
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {allUsers.map((teacher) => {
-                      const isAdmin = teacher.role === 'admin';
+                      const isAdmin = isUserAdmin(teacher);
+                      const isEditingRow = editingUserId === teacher.id && editingScope === 'table';
+                      const isConfirmingRemove = confirmRemoveUserId === teacher.id;
+
                       return (
                         <tr key={teacher.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30">
                           <td className="p-3 font-semibold text-slate-900 dark:text-white flex items-center gap-2">
                             <span>{isAdmin ? '👑' : '👨‍🏫'}</span>
                             <div>
-                              <div>{teacher.name}</div>
-                              {teacher.isPermanentAdmin ? (
-                                <span className="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
-                                  👑 Admin អចិន្ត្រៃយ៍
-                                </span>
+                              {isEditingRow ? (
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <input
+                                    type="text"
+                                    autoFocus
+                                    value={editingName}
+                                    onChange={(e) => setEditingName(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') saveRename(teacher.id);
+                                      if (e.key === 'Escape') cancelRename();
+                                    }}
+                                    placeholder="បញ្ចូលឈ្មោះថ្មី..."
+                                    className="bg-white dark:bg-slate-900 border border-purple-400 dark:border-purple-600 rounded-lg px-2 py-1 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-purple-500 min-w-[150px]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => saveRename(teacher.id)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10.5px] cursor-pointer"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>រក្សាទុក</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={cancelRename}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold text-[10.5px] cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                    <span>បោះបង់</span>
+                                  </button>
+                                </div>
                               ) : (
-                                <span
-                                  className={`inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold ${
-                                    isAdmin
-                                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/60 dark:text-purple-200'
-                                      : 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200'
-                                  }`}
-                                >
-                                  {isAdmin ? 'Admin (នាយក/រដ្ឋបាល)' : 'User (គ្រូបង្រៀន)'}
-                                </span>
+                                <>
+                                  <div>{teacher.name}</div>
+                                  {isAdmin ? (
+                                    <span className="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700">
+                                      👑 Admin
+                                    </span>
+                                  ) : (
+                                    <span className="inline-block px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
+                                      User (គ្រូបង្រៀន)
+                                    </span>
+                                  )}
+                                </>
                               )}
                             </div>
                           </td>
@@ -614,19 +714,47 @@ export function AdminDashboardModal({
                             </span>
                           </td>
                           <td className="p-3 text-right">
-                            {teacher.isPermanentAdmin ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shadow-2xs">
-                                <span>🔒</span>
-                                <span>Admin អចិន្ត្រៃយ៍</span>
-                              </span>
+                            {isAdmin ? (
+                              !isEditingRow && (
+                                <button
+                                  type="button"
+                                  onClick={() => startRename(teacher, 'table')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 hover:bg-purple-100 dark:hover:bg-purple-900/60 transition cursor-pointer"
+                                  title="ប្តូរឈ្មោះ Admin"
+                                >
+                                  <Edit2 className="w-3 h-3" />
+                                  <span>ប្តូរឈ្មោះ</span>
+                                </button>
+                              )
+                            ) : isConfirmingRemove ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleConfirmRemove(teacher.id)}
+                                  className="px-2.5 py-1 text-[11px] font-bold rounded-md bg-red-600 hover:bg-red-700 text-white transition cursor-pointer"
+                                >
+                                  បញ្ជាក់លុប
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRemoveUserId(null)}
+                                  className="px-2 py-1 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                >
+                                  បោះបង់
+                                </button>
+                              </div>
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => handleToggleUserRole(teacher.id)}
-                                className="px-2.5 py-1 text-[11px] font-semibold rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                title="ប្តូរតួនាទី Admin ឬ User"
+                                onClick={() => {
+                                  cancelRename();
+                                  setConfirmRemoveUserId(teacher.id);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/60 hover:bg-red-100 dark:hover:bg-red-900/60 transition cursor-pointer"
+                                title="លុបគណនី User នេះ"
                               >
-                                {isAdmin ? 'ប្តូរជា User' : 'តម្លើងជា Admin'}
+                                <Trash2 className="w-3 h-3" />
+                                <span>លុប (Remove)</span>
                               </button>
                             )}
                           </td>

@@ -2,6 +2,7 @@ import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { NextRequest, NextResponse } from 'next/server';
 import { ExamQuestionItem } from '@/types/exam';
 import { normalizeStudentMistakeSolutions } from '@/lib/exam-mcq-helper';
+import { repairBrokenMultilineMath } from '@/lib/exam-math-verifier';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -11,21 +12,6 @@ const CANDIDATE_MODELS: Array<{ name: string; thinkingLevel?: ThinkingLevel }> =
   { name: 'gemini-3.1-flash-lite' },
 ];
 
-function repairBrokenMultilineMath(text: string): string {
-  if (!text || !text.includes('$') || !text.includes('\n')) return text;
-  return text.replace(/(?<!\$)\$(?!\$)([^$\u1780-\u17FF]+?)\$(?!\$)/g, (full, inner: string) => {
-    if (!inner.includes('\n')) return full;
-    const fixed = inner
-      .replace(
-        /([0-9a-zA-Z\)\]\}\|])[\t ]*\n+[\t ]*(?=(?:[0-9a-zA-Z\(\[\-\+]|\\(?:frac|dfrac|sqrt|sin|cos|tan|ln|log|lim|int|sum|vec|left|pi|Delta)))/g,
-        '$1 = '
-      )
-      .replace(/\s*\n+\s*/g, ' ')
-      .replace(/\s{2,}/g, ' ')
-      .trim();
-    return `$${fixed}$`;
-  });
-}
 
 function sanitizeText(raw: string): string {
   if (!raw || typeof raw !== 'string') return '';
