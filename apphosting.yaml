@@ -1,0 +1,15 @@
+# Firebase App Hosting configuration for KrouPlan (Next.js 15 full-stack app)
+# Note: Static Firebase Hosting does not run server-side /api/* routes.
+# Use Firebase App Hosting (via GitHub) so all server-side Gemini API routes work.
+runConfig:
+  minInstances: 0
+  maxInstances: 4
+  concurrency: 80
+  cpu: 1
+  memoryMiB: 1024
+
+env:
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+    availability:
+      - RUNTIME
