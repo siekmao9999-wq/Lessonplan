@@ -121,144 +121,254 @@ export default function UploadExamModal({
 
     setIsProcessing(true);
     setElapsedSec(0);
-    setProgressMessage('កំពុងផ្ញើឯកសារវិញ្ញាសាទៅម៉ាស៊ីនវិភាគ AI...');
+    setProgressMessage('កំពុងរៀបចំឯកសារវិញ្ញាសា និងផ្ញើទៅម៉ាស៊ីនវិភាគ AI...');
+
+    const startedAt = Date.now();
+    const localTimer = window.setInterval(() => {
+      setElapsedSec(Math.max(1, Math.round((Date.now() - startedAt) / 1000)));
+    }, 1000);
+
     try {
-      const fd = new FormData();
+      // Eagerly read selected files into memory once so retries never hit ERR_UPLOAD_FILE_CHANGED
+      // and send safe ASCII filenames to avoid non-ASCII/Khmer multipart proxy hiccups.
+      const preparedFiles: Array<{ blob: Blob; safeName: string; originalName: string }> = [];
       if (inputTab === 'file') {
-        for (const f of selectedFiles) {
-          fd.append('files', f);
-        }
-      } else {
-        fd.append('pastedText', pastedText.trim());
-      }
-
-      fd.append('grade', defaults.grade);
-      fd.append('track', defaults.track);
-      fd.append('subject', defaults.subject);
-      fd.append('examType', defaults.examType);
-      fd.append('monthLabel', defaults.monthLabel);
-      fd.append('academicYear', defaults.academicYear);
-      fd.append('examSessionDate', defaults.examSessionDate);
-      fd.append('schoolName', defaults.schoolName);
-      fd.append('authorName', defaults.authorName);
-      fd.append('authorPhone', defaults.authorPhone);
-      fd.append('totalScore', String(defaults.totalScore));
-      fd.append('durationMinutes', String(defaults.durationMinutes));
-      fd.append('autoDetectMeta', String(autoDetectMeta));
-      if (extraInstructions.trim()) {
-        fd.append('extraInstructions', extraInstructions.trim());
-      }
-
-      const res = await fetch('/api/parse-exam', {
-        method: 'POST',
-        body: fd,
-      });
-
-      const contentType = res.headers.get('content-type') || '';
-
-      // Handle NDJSON streaming response with live keep-alive progress
-      if (res.ok && contentType.includes('application/x-ndjson') && res.body) {
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let finalPayload: any = null;
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed) continue;
-            try {
-              const evt = JSON.parse(trimmed);
-              if (evt.type === 'progress') {
-                if (typeof evt.message === 'string') setProgressMessage(evt.message);
-                if (typeof evt.elapsedSec === 'number') setElapsedSec(evt.elapsedSec);
-              } else if (evt.type === 'result' || evt.type === 'error') {
-                finalPayload = evt;
-              }
-            } catch {
-              // ignore malformed partial line
-            }
-          }
-        }
-
-        if (buffer.trim()) {
+        for (let idx = 0; idx < selectedFiles.length; idx++) {
+          const f = selectedFiles[idx];
+          let bytes: ArrayBuffer;
           try {
-            const evt = JSON.parse(buffer.trim());
-            if (evt.type === 'result' || evt.type === 'error') {
-              finalPayload = evt;
-            }
+            bytes = await f.arrayBuffer();
           } catch {
-            // ignore
+            setErrorMsg(
+              `មិនអាចអានឯកសារ «${f.name}» បានទេ — សូមរក្សាទុកឯកសារក្នុងម៉ាស៊ីនសិន (កុំបើកផ្ទាល់ពី Drive/Telegram) រួចសាកល្បងជ្រើសរើសម្តងទៀត ។`
+            );
+            return;
           }
-        }
-
-        if (finalPayload?.success && finalPayload.examPackage) {
-          onExamParsed(finalPayload.examPackage, {
-            questionCount:
-              finalPayload.detectedSummary?.questionCount ??
-              finalPayload.examPackage.items.length,
-            mcqCount: finalPayload.detectedSummary?.mcqCount ?? 0,
-            essayCount: finalPayload.detectedSummary?.essayCount ?? 0,
-            totalScore:
-              finalPayload.detectedSummary?.totalScore ??
-              finalPayload.examPackage.metadata.totalScore,
-            durationMinutes:
-              finalPayload.detectedSummary?.durationMinutes ??
-              finalPayload.examPackage.metadata.durationMinutes,
+          const extMatch = f.name.toLowerCase().match(/\.([a-z0-9]+)$/);
+          const ext = extMatch ? extMatch[1] : f.type.includes('pdf') ? 'pdf' : 'bin';
+          const mime =
+            f.type ||
+            (ext === 'pdf'
+              ? 'application/pdf'
+              : ext === 'jpg' || ext === 'jpeg'
+              ? 'image/jpeg'
+              : ext === 'png'
+              ? 'image/png'
+              : ext === 'webp'
+              ? 'image/webp'
+              : 'application/octet-stream');
+          preparedFiles.push({
+            blob: new Blob([bytes], { type: mime }),
+            safeName: `exam_file_${idx + 1}.${ext}`,
+            originalName: f.name,
           });
-          setSelectedFiles([]);
-          setPastedText('');
-          setExtraInstructions('');
-          onClose();
-          return;
+        }
+      }
+
+      const buildFormData = (responseMode: 'stream' | 'json') => {
+        const fd = new FormData();
+        if (inputTab === 'file') {
+          for (const pf of preparedFiles) {
+            fd.append('files', pf.blob, pf.safeName);
+          }
+          fd.append(
+            'originalNames',
+            JSON.stringify(preparedFiles.map((pf) => pf.originalName))
+          );
+        } else {
+          fd.append('pastedText', pastedText.trim());
         }
 
-        setErrorMsg(
-          finalPayload?.error || 'មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ សូមសាកល្បងម្តងទៀត ។'
-        );
-        return;
-      }
+        fd.append('responseMode', responseMode);
+        fd.append('grade', defaults.grade);
+        fd.append('track', defaults.track);
+        fd.append('subject', defaults.subject);
+        fd.append('examType', defaults.examType);
+        fd.append('monthLabel', defaults.monthLabel);
+        fd.append('academicYear', defaults.academicYear);
+        fd.append('examSessionDate', defaults.examSessionDate);
+        fd.append('schoolName', defaults.schoolName);
+        fd.append('authorName', defaults.authorName);
+        fd.append('authorPhone', defaults.authorPhone);
+        fd.append('totalScore', String(defaults.totalScore));
+        fd.append('durationMinutes', String(defaults.durationMinutes));
+        fd.append('autoDetectMeta', String(autoDetectMeta));
+        if (extraInstructions.trim()) {
+          fd.append('extraInstructions', extraInstructions.trim());
+        }
+        return fd;
+      };
 
-      // Standard JSON / HTTP error response
-      const rawText = await res.text();
-      let data: any = null;
-      try {
-        data = JSON.parse(rawText);
-      } catch {
-        data = null;
-      }
-
-      if (res.ok && data?.success && data.examPackage) {
-        onExamParsed(data.examPackage, {
-          questionCount: data.detectedSummary?.questionCount ?? data.examPackage.items.length,
-          mcqCount: data.detectedSummary?.mcqCount ?? 0,
-          essayCount: data.detectedSummary?.essayCount ?? 0,
-          totalScore: data.detectedSummary?.totalScore ?? data.examPackage.metadata.totalScore,
+      const finishSuccess = (payload: any) => {
+        onExamParsed(payload.examPackage, {
+          questionCount:
+            payload.detectedSummary?.questionCount ?? payload.examPackage.items.length,
+          mcqCount: payload.detectedSummary?.mcqCount ?? 0,
+          essayCount: payload.detectedSummary?.essayCount ?? 0,
+          totalScore:
+            payload.detectedSummary?.totalScore ?? payload.examPackage.metadata.totalScore,
           durationMinutes:
-            data.detectedSummary?.durationMinutes ?? data.examPackage.metadata.durationMinutes,
+            payload.detectedSummary?.durationMinutes ??
+            payload.examPackage.metadata.durationMinutes,
         });
         setSelectedFiles([]);
         setPastedText('');
         setExtraInstructions('');
         onClose();
-      } else {
-        setErrorMsg(
-          data?.error ||
-            `មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ (HTTP ${res.status}) សូមសាកល្បងម្តងទៀត ។`
+      };
+
+      const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+      const isTransientNetworkMessage = (msg: string) => {
+        const lower = msg.toLowerCase();
+        return (
+          lower.includes('failed to fetch') ||
+          lower.includes('networkerror') ||
+          lower.includes('load failed') ||
+          lower.includes('network request failed') ||
+          lower.includes('aborted') ||
+          lower.includes('timeout') ||
+          lower.includes('stream_ended_without_result')
         );
+      };
+
+      const MAX_ATTEMPTS = 3;
+      const RETRY_DELAYS_MS = [1200, 2500];
+      let lastErrorMessage = 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីនវិភាគ AI បានទេ';
+
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        // Attempt 1 uses NDJSON streaming for live progress; retries switch to single-shot JSON
+        // so proxies/browsers that terminate long streaming responses still succeed cleanly.
+        const mode: 'stream' | 'json' = attempt === 1 ? 'stream' : 'json';
+        const url = mode === 'json' ? '/api/parse-exam?mode=json' : '/api/parse-exam';
+
+        if (attempt > 1) {
+          setProgressMessage(
+            `ការភ្ជាប់រអាក់រអួល កំពុងព្យាយាមភ្ជាប់ឡើងវិញស្វ័យប្រវត្តិ (លើកទី ${toKhmerDigits(attempt)}/${toKhmerDigits(MAX_ATTEMPTS)})...`
+          );
+        }
+
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 75000);
+
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            body: buildFormData(mode),
+            signal: controller.signal,
+            cache: 'no-store',
+          });
+
+          const contentType = res.headers.get('content-type') || '';
+
+          // Handle NDJSON streaming response with live keep-alive progress
+          if (res.ok && contentType.includes('application/x-ndjson') && res.body) {
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let finalPayload: any = null;
+
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() ?? '';
+
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed) continue;
+                try {
+                  const evt = JSON.parse(trimmed);
+                  if (evt.type === 'progress') {
+                    if (typeof evt.message === 'string') setProgressMessage(evt.message);
+                    if (typeof evt.elapsedSec === 'number') setElapsedSec(evt.elapsedSec);
+                  } else if (evt.type === 'result' || evt.type === 'error') {
+                    finalPayload = evt;
+                  }
+                } catch {
+                  // ignore malformed partial line
+                }
+              }
+            }
+
+            if (buffer.trim()) {
+              try {
+                const evt = JSON.parse(buffer.trim());
+                if (evt.type === 'result' || evt.type === 'error') {
+                  finalPayload = evt;
+                }
+              } catch {
+                // ignore
+              }
+            }
+
+            if (finalPayload?.success && finalPayload.examPackage) {
+              finishSuccess(finalPayload);
+              return;
+            }
+
+            if (finalPayload && finalPayload.type === 'error') {
+              setErrorMsg(
+                finalPayload.error || 'មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ សូមសាកល្បងម្តងទៀត ។'
+              );
+              return;
+            }
+
+            // Stream ended unexpectedly without a final result/error — treat as transient & retry in JSON mode
+            throw new Error('stream_ended_without_result');
+          }
+
+          // Standard JSON / HTTP response
+          const rawText = await res.text();
+          let data: any = null;
+          try {
+            data = JSON.parse(rawText);
+          } catch {
+            data = null;
+          }
+
+          if (res.ok && data?.success && data.examPackage) {
+            finishSuccess(data);
+            return;
+          }
+
+          const shouldRetryStatus = [502, 503, 504].includes(res.status);
+          if (shouldRetryStatus && attempt < MAX_ATTEMPTS) {
+            lastErrorMessage = `HTTP ${res.status}`;
+            await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 2000);
+            continue;
+          }
+
+          setErrorMsg(
+            data?.error ||
+              `មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ (HTTP ${res.status}) សូមសាកល្បងម្តងទៀត ។`
+          );
+          return;
+        } catch (err: any) {
+          const msg = err?.name === 'AbortError' ? 'timeout' : String(err?.message || err || '');
+          lastErrorMessage = msg || 'Failed to fetch';
+
+          if (attempt < MAX_ATTEMPTS && isTransientNetworkMessage(lastErrorMessage)) {
+            await sleep(RETRY_DELAYS_MS[attempt - 1] ?? 2000);
+            continue;
+          }
+          break;
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
       }
-    } catch (err: any) {
-      const detail = err?.message ? ` (${String(err.message).slice(0, 80)})` : '';
+
+      const detail =
+        lastErrorMessage === 'timeout'
+          ? ' (លើសពេលរង់ចាំ)'
+          : lastErrorMessage
+          ? ` (${lastErrorMessage.slice(0, 80)})`
+          : '';
       setErrorMsg(
-        `ការភ្ជាប់ទៅម៉ាស៊ីនវិភាគ AI ត្រូវបានរំខាន${detail} — សូមសាកល្បងម្តងទៀត ឬថតរូបវិញ្ញាសា Upload ជា PNG/JPG ។`
+        `ការភ្ជាប់ទៅម៉ាស៊ីនវិភាគ AI ត្រូវបានរំខាន${detail} — ប្រព័ន្ធបានព្យាយាមភ្ជាប់ឡើងវិញ ${toKhmerDigits(MAX_ATTEMPTS)} ដងរួចហើយ។ សូមពិនិត្យអ៊ីនធឺណិត ឬថតរូបវិញ្ញាសា Upload ជា PNG/JPG ។`
       );
     } finally {
+      window.clearInterval(localTimer);
       setIsProcessing(false);
     }
   };

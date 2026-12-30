@@ -18,8 +18,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
 const CANDIDATE_MODELS: Array<{ name: string; thinkingLevel?: ThinkingLevel }> = [
-  { name: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM },
   { name: 'gemini-3.1-flash-lite' },
+  { name: 'gemini-3.5-flash-lite' },
+  { name: 'gemini-3.8-flash' },
 ];
 
 const MAX_TOTAL_BYTES = 20 * 1024 * 1024; // 20 MB total upload limit
@@ -516,6 +517,25 @@ export async function POST(req: NextRequest) {
   const autoDetectMeta = String(formData.get('autoDetectMeta') ?? 'true') !== 'false';
   const extraInstructions = String(formData.get('extraInstructions') || '').trim();
 
+  const responseMode = (
+    req.nextUrl.searchParams.get('mode') ||
+    String(formData.get('responseMode') || 'stream')
+  ).toLowerCase();
+  const isJsonMode = responseMode === 'json';
+
+  let originalNames: string[] = [];
+  const rawOriginalNames = formData.get('originalNames');
+  if (typeof rawOriginalNames === 'string' && rawOriginalNames.trim()) {
+    try {
+      const parsedNames = JSON.parse(rawOriginalNames);
+      if (Array.isArray(parsedNames)) {
+        originalNames = parsedNames.map((n) => String(n || '').trim());
+      }
+    } catch {
+      originalNames = [];
+    }
+  }
+
   // Build multimodal parts for Gemini
   const contentParts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }
@@ -523,9 +543,13 @@ export async function POST(req: NextRequest) {
   const extractedTexts: string[] = [];
   const fileNames: string[] = [];
 
-  for (const file of uploadedFiles.slice(0, 10)) {
-    fileNames.push(file.name);
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+  const filesToProcess = uploadedFiles.slice(0, 10);
+  for (let idx = 0; idx < filesToProcess.length; idx++) {
+    const file = filesToProcess[idx];
+    const displayName = originalNames[idx] || file.name || `exam_file_${idx + 1}`;
+    fileNames.push(displayName);
+    const extSource = displayName.includes('.') ? displayName : file.name;
+    const ext = extSource.split('.').pop()?.toLowerCase() || '';
     const mime = (file.type || '').toLowerCase();
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
@@ -557,7 +581,7 @@ export async function POST(req: NextRequest) {
       try {
         const { text, embeddedImages } = await extractDocxContent(buffer);
         if (text.trim()) {
-          extractedTexts.push(`--- ខ្លឹមសារពីឯកសារ Word (${file.name}) ---\n${text}`);
+          extractedTexts.push(`--- ខ្លឹមសារពីឯកសារ Word (${displayName}) ---\n${text}`);
         }
         for (const img of embeddedImages) {
           contentParts.push({
@@ -572,7 +596,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(
           {
             success: false,
-            error: `មិនអាចអានឯកសារ Word «${file.name}» បានទេ សូមពិនិត្យថាជាឯកសារ .docx ត្រឹមត្រូវ ឬរក្សាទុកជា PDF`,
+            error: `មិនអាចអានឯកសារ Word «${displayName}» បានទេ សូមពិនិត្យថាជាឯកសារ .docx ត្រឹមត្រូវ ឬរក្សាទុកជា PDF`,
           },
           { status: 400 }
         );
@@ -589,13 +613,13 @@ export async function POST(req: NextRequest) {
     } else if (['txt', 'md', 'csv'].includes(ext) || mime.startsWith('text/')) {
       const txt = buffer.toString('utf-8').trim();
       if (txt) {
-        extractedTexts.push(`--- ខ្លឹមសារពីឯកសារអត្ថបទ (${file.name}) ---\n${txt}`);
+        extractedTexts.push(`--- ខ្លឹមសារពីឯកសារអត្ថបទ (${displayName}) ---\n${txt}`);
       }
     } else {
       return NextResponse.json(
         {
           success: false,
-          error: `ប្រភេទឯកសារ «${file.name}» មិនទាន់គាំទ្រទេ (គាំទ្រ PDF, Word .docx, រូបភាព PNG/JPG/WEBP, និង .txt)`,
+          error: `ប្រភេទឯកសារ «${displayName}» មិនទាន់គាំទ្រទេ (គាំទ្រ PDF, Word .docx, រូបភាព PNG/JPG/WEBP, និង .txt)`,
         },
         { status: 400 }
       );
@@ -691,15 +715,459 @@ ${extractedTexts.length > 0 ? extractedTexts.join('\n\n') : ''}
 
   contentParts.push({ text: promptText });
 
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timeout:${label}:${ms}ms`)), ms);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => {
+      if (timer) clearTimeout(timer);
+    });
+  };
+
+  const isRetryableError = (msg: string): boolean => {
+    const lower = msg.toLowerCase();
+    return (
+      lower.includes('503') ||
+      lower.includes('unavailable') ||
+      lower.includes('high demand') ||
+      lower.includes('overloaded') ||
+      lower.includes('429') ||
+      lower.includes('resource_exhausted') ||
+      lower.includes('500') ||
+      lower.includes('502') ||
+      lower.includes('504') ||
+      lower.includes('deadline') ||
+      lower.includes('timeout') ||
+      lower.includes('fetch failed') ||
+      lower.includes('econnreset')
+    );
+  };
+
+  const formatFriendlyError = (msg: string): string => {
+    const lower = msg.toLowerCase();
+    if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
+      return 'ម៉ាស៊ីន AI កំពុងមានអ្នកប្រើប្រាស់ច្រើនបណ្តោះអាសន្ន (503 High Demand) — សូមរង់ចាំ ១០–២០ វិនាទី រួចចុច «វិភាគវិញ្ញាសា» ម្តងទៀត ។';
+    }
+    if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+      return 'ដែនកំណត់ការប្រើប្រាស់ AI បណ្តោះអាសន្នត្រូវបានពេញ (429) — សូមរង់ចាំបន្តិច រួចសាកល្បងម្តងទៀត ឬពិនិត្យ API key ក្នុង Settings > Secrets ។';
+    }
+    if (lower.includes('403') || lower.includes('permission_denied') || lower.includes('api_key_invalid')) {
+      return 'មានបញ្ហាជាមួយ GEMINI_API_KEY — សូមពិនិត្យឡើងវិញនៅក្នុង Settings > Secrets ។';
+    }
+    if (lower.includes('timeout')) {
+      return 'ម៉ាស៊ីន AI ចំណាយពេលឆ្លើយតបយូរពេក — សូមសាកល្បងម្តងទៀត ឬបំបែកឯកសារ PDF/រូបភាពឱ្យតូចជាងមុន ។';
+    }
+    return `មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ សូមសាកល្បងម្តងទៀត (${msg.slice(0, 140)})`;
+  };
+
+  type ParseRunResult =
+    | {
+        ok: true;
+        modelUsed: string;
+        examPackage: ExamPackage;
+        detectedSummary: {
+          questionCount: number;
+          mcqCount: number;
+          essayCount: number;
+          totalScore: number;
+          durationMinutes: number;
+          detectedSubject: string;
+          detectedGrade: string;
+        };
+      }
+    | {
+        ok: false;
+        error: string;
+      };
+
+  const runExamParse = async (
+    startedAt: number,
+    onProgress?: (message: string, elapsedSec: number) => void,
+    isAborted?: () => boolean
+  ): Promise<ParseRunResult> => {
+    let lastError = 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីន AI បានទេ';
+    const MAX_RETRY_ROUNDS = 2;
+    const BACKOFF_MS = [1500, 3000];
+    const PRIMARY_TIMEOUT_MS = 40000;
+    const CONTINUATION_TIMEOUT_MS = 30000;
+
+    for (let round = 0; round < MAX_RETRY_ROUNDS; round++) {
+      if (isAborted?.()) {
+        return { ok: false, error: 'ការភ្ជាប់ត្រូវបានបញ្ឈប់ដោយអ្នកប្រើប្រាស់' };
+      }
+
+      let sawRetryableThisRound = false;
+
+      for (const candidate of CANDIDATE_MODELS) {
+        if (isAborted?.()) {
+          return { ok: false, error: 'ការភ្ជាប់ត្រូវបានបញ្ឈប់ដោយអ្នកប្រើប្រាស់' };
+        }
+
+        try {
+          if (round > 0) {
+            const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+            onProgress?.(
+              `ម៉ាស៊ីន AI កំពុងមមាញឹក កំពុងព្យាយាមភ្ជាប់ឡើងវិញដោយស្វ័យប្រវត្តិ (ជុំទី ${round + 1}/${MAX_RETRY_ROUNDS})...`,
+              elapsedSec
+            );
+          }
+
+          const response = await withTimeout(
+            ai.models.generateContent({
+              model: candidate.name,
+              contents: { parts: contentParts },
+              config: {
+                systemInstruction,
+                responseMimeType: 'application/json',
+                responseSchema: PARSED_EXAM_RESPONSE_SCHEMA,
+                maxOutputTokens: 65536,
+                ...(candidate.thinkingLevel
+                  ? { thinkingConfig: { thinkingLevel: candidate.thinkingLevel } }
+                  : {}),
+              },
+            }),
+            PRIMARY_TIMEOUT_MS,
+            candidate.name
+          );
+
+          const rawText = response.text;
+          if (!rawText) {
+            lastError = `Model ${candidate.name} returned empty output`;
+            sawRetryableThisRound = true;
+            continue;
+          }
+
+          const parsed = deepSanitize(parseJsonWithLatexRepair(rawText));
+          if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
+            lastError = `Model ${candidate.name} returned no exam items`;
+            continue;
+          }
+
+          // Bounded single continuation pass if clearly incomplete and time budget allows
+          const detectedTotal = Number(parsed.detectedTotalScore) || 0;
+          const detectedDur = Number(parsed.detectedDurationMinutes) || 0;
+          for (let contPass = 0; contPass < 1; contPass++) {
+            if (isAborted?.()) break;
+            if (Date.now() - startedAt > 38000) break;
+
+            const currentSumPts = parsed.items.reduce(
+              (acc: number, it: any) => acc + (Number(it?.points) || 0),
+              0
+            );
+            const finishReason = response.candidates?.[0]?.finishReason;
+            const likelyIncomplete =
+              (detectedTotal >= 30 && currentSumPts < detectedTotal * 0.85) ||
+              (detectedDur >= 90 && parsed.items.length < 4 && (detectedTotal === 0 || currentSumPts < detectedTotal * 0.9)) ||
+              finishReason === 'MAX_TOKENS';
+
+            if (!likelyIncomplete) break;
+
+            const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+            onProgress?.(
+              `កំពុងអានផ្ទៀងផ្ទាត់ទំព័របន្តដើម្បីស្រង់សំណួរដែលនៅសល់ឱ្យអស់ (បច្ចុប្បន្នបាន ${parsed.items.length} សំណួរ / ${Math.round(currentSumPts)} ពិន្ទុ)...`,
+              elapsedSec
+            );
+
+            const alreadyList = parsed.items
+              .map(
+                (it: any, i: number) =>
+                  `${i + 1}. [${String(it?.orderLabel || '')}] (${Number(it?.points) || 0} ពិន្ទុ) ${String(
+                    it?.prompt || ''
+                  ).slice(0, 120)}`
+              )
+              .join('\n');
+
+            const continuationPrompt = `
+អ្នកទើបតែស្រង់បានសំណួរចំនួន ${parsed.items.length} សំណួរ (សរុប ${Math.round(
+              currentSumPts
+            )} ពិន្ទុ) ខណៈដែលវិញ្ញាសាដើមអាចមានពិន្ទុសរុប ${
+              detectedTotal > 0 ? detectedTotal : fallbackTotalScore
+            } ពិន្ទុ និងរយៈពេល ${detectedDur > 0 ? detectedDur : fallbackDuration} នាទី។
+
+សំណួរដែលអ្នកបានស្រង់រួចហើយ៖
+${alreadyList}
+
+ភារកិច្ចបន្ត (សំខាន់បំផុត)៖
+1. សូមត្រឡប់ទៅអានឯកសារវិញ្ញាសាដើម **គ្រប់ទំព័រទាំងអស់ ពីទំព័រទី១ ដល់ទំព័រចុងក្រោយ ទាំងជួរឆ្វេង និងជួរស្តាំ** ឱ្យបានល្អិតល្អន់ ។
+2. ស្រង់ **តែសំណួរ និងលំហាត់ដែលនៅសល់ (មិនទាន់មានក្នុងបញ្ជីខាងលើ)** ឱ្យបានពេញលេញ ១០០% ព្រមទាំងដំណោះស្រាយលម្អិត (solutionSteps), អត្រាកំណែ (rubricTiers), និង ៣ របៀបដោះស្រាយច្រឡំរបស់សិស្ស (studentMistakeSolutions) ។
+3. ហាមស្រង់សំណួរដែលមានក្នុងបញ្ជីខាងលើឡើងវិញ ។ ប្រសិនបើពិនិត្យច្បាស់ថាពិតជាអស់សំណួរហើយ សូមត្រឡប់ items: [] ។
+`.trim();
+
+            try {
+              const contParts = [
+                ...contentParts.slice(0, -1),
+                { text: `${promptText}\n\n${continuationPrompt}` },
+              ];
+              const contRes = await withTimeout(
+                ai.models.generateContent({
+                  model: candidate.name,
+                  contents: { parts: contParts },
+                  config: {
+                    systemInstruction,
+                    responseMimeType: 'application/json',
+                    responseSchema: PARSED_EXAM_RESPONSE_SCHEMA,
+                    maxOutputTokens: 65536,
+                    ...(candidate.thinkingLevel
+                      ? { thinkingConfig: { thinkingLevel: candidate.thinkingLevel } }
+                      : {}),
+                  },
+                }),
+                CONTINUATION_TIMEOUT_MS,
+                `${candidate.name}-continuation`
+              );
+
+              const contText = contRes.text;
+              if (!contText) break;
+              const contParsed = deepSanitize(parseJsonWithLatexRepair(contText));
+              if (!contParsed || !Array.isArray(contParsed.items) || contParsed.items.length === 0) {
+                break;
+              }
+
+              const existingKeys = new Set(
+                parsed.items.map((it: any) =>
+                  `${String(it?.orderLabel || '').trim().toLowerCase()}::${String(it?.prompt || '')
+                    .replace(/\s+/g, '')
+                    .slice(0, 45)
+                    .toLowerCase()}`
+                )
+              );
+
+              let addedCount = 0;
+              for (const newItem of contParsed.items) {
+                const key = `${String(newItem?.orderLabel || '').trim().toLowerCase()}::${String(
+                  newItem?.prompt || ''
+                )
+                  .replace(/\s+/g, '')
+                  .slice(0, 45)
+                  .toLowerCase()}`;
+                if (!existingKeys.has(key) && String(newItem?.prompt || '').trim().length > 0) {
+                  existingKeys.add(key);
+                  parsed.items.push(newItem);
+                  addedCount++;
+                }
+              }
+              if (addedCount === 0) break;
+            } catch (contErr) {
+              console.warn('[parse-exam] Continuation pass skipped due to error:', contErr);
+              break;
+            }
+          }
+
+          const finalGrade = autoDetectMeta
+            ? normalizeGrade(parsed.detectedGrade, fallbackGrade)
+            : fallbackGrade;
+          const finalSubject =
+            autoDetectMeta &&
+            parsed.detectedSubject &&
+            String(parsed.detectedSubject).trim().length > 1
+              ? String(parsed.detectedSubject).trim()
+              : fallbackSubject;
+          const finalTrack = autoDetectMeta
+            ? normalizeTrack(parsed.detectedTrack, fallbackTrack)
+            : fallbackTrack;
+          const finalSchoolName =
+            autoDetectMeta &&
+            parsed.detectedSchoolName &&
+            String(parsed.detectedSchoolName).trim().length > 2
+              ? String(parsed.detectedSchoolName).trim()
+              : fallbackSchoolName;
+          const finalSessionDate =
+            autoDetectMeta &&
+            parsed.detectedSessionDate &&
+            String(parsed.detectedSessionDate).trim().length > 2
+              ? String(parsed.detectedSessionDate).trim()
+              : fallbackSessionDate;
+
+          const subjectCode = finalSubject.includes('គណិត')
+            ? 'M'
+            : finalSubject.includes('រូប')
+            ? 'P'
+            : finalSubject.includes('គីមី')
+            ? 'C'
+            : finalSubject.includes('ជីវ')
+            ? 'B'
+            : finalSubject.includes('ខ្មែរ')
+            ? 'K'
+            : 'S';
+          const trackCode =
+            finalTrack === 'វិទ្យាសាស្ត្រសង្គម'
+              ? 'S'
+              : finalTrack === 'វិទ្យាសាស្ត្រ'
+              ? 'N'
+              : 'G';
+          const khmerToAsciiMap: Record<string, string> = {
+            '០': '0',
+            '១': '1',
+            '២': '2',
+            '៣': '3',
+            '៤': '4',
+            '៥': '5',
+            '៦': '6',
+            '៧': '7',
+            '៨': '8',
+            '៩': '9',
+          };
+          const gradeNum =
+            (finalGrade.replace(/[^0-9០-៩]/g, '') || '12')
+              .split('')
+              .map((ch) => khmerToAsciiMap[ch] ?? ch)
+              .join('') + trackCode;
+
+          const normalizedItems = normalizeParsedItems(parsed.items, subjectCode, gradeNum);
+
+          const sumItemPoints =
+            Math.round(normalizedItems.reduce((s, it) => s + it.points, 0) * 10) / 10;
+          const sumItemDuration = normalizedItems.reduce(
+            (s, it) => s + it.durationMinutes,
+            0
+          );
+
+          const finalTotalScore = sumItemPoints > 0 ? sumItemPoints : fallbackTotalScore;
+          let finalDuration =
+            autoDetectMeta && Number(parsed.detectedDurationMinutes) >= 15
+              ? Math.round(Number(parsed.detectedDurationMinutes))
+              : sumItemDuration >= 15
+              ? sumItemDuration
+              : fallbackDuration;
+
+          if (normalizedItems.length > 0 && sumItemDuration !== finalDuration) {
+            const diff = finalDuration - sumItemDuration;
+            const lastIdx = normalizedItems.length - 1;
+            if (normalizedItems[lastIdx].durationMinutes + diff >= 5) {
+              normalizedItems[lastIdx].durationMinutes += diff;
+            } else {
+              finalDuration = sumItemDuration;
+            }
+          }
+
+          const defaultExamTitle =
+            examType === 'monthly'
+              ? `ប្រឡងប្រចាំខែ${monthLabel}`
+              : EXAM_TYPE_LABELS[examType];
+          const finalExamTitle =
+            autoDetectMeta &&
+            parsed.detectedTitle &&
+            String(parsed.detectedTitle).trim().length > 2
+              ? String(parsed.detectedTitle).trim()
+              : defaultExamTitle;
+
+          const trackSuffix = finalTrack !== 'ទូទៅ' ? ` ${finalTrack}` : '';
+          const examPackage: ExamPackage = {
+            id: `exam-upload-${Date.now()}`,
+            title: `${finalExamTitle} — ${finalSubject} ${finalGrade}${trackSuffix} (Upload)`,
+            createdAt: new Date().toISOString().split('T')[0],
+            metadata: {
+              schoolName: finalSchoolName,
+              provinceOrDistrict: 'មន្ទីរអប់រំ យុវជន និងកីឡា',
+              examType,
+              examTitle: finalExamTitle,
+              monthLabel,
+              academicYear,
+              examSessionDate: finalSessionDate,
+              grade: finalGrade,
+              track: finalTrack,
+              subject: finalSubject,
+              durationMinutes: finalDuration,
+              totalScore: finalTotalScore,
+              authorName,
+              authorPhone,
+              lunarDate:
+                parsed.lunarDate ||
+                'ថ្ងៃ.......... ........កើត/រោច ខែ.......... ឆ្នាំ.......... ពុទ្ធសករាជ ២៥៦៩',
+              solarDate: 'ថ្ងៃទី..... ខែ.......... ឆ្នាំ២០២៦',
+              locationName: finalSchoolName.includes('ស្គន់') ? 'ស្គន់' : '.............',
+            },
+            instructions:
+              Array.isArray(parsed.instructions) && parsed.instructions.length > 0
+                ? parsed.instructions
+                : [
+                    'បេក្ខជនមិនត្រូវធ្វើសញ្ញាសម្គាល់អ្វីមួយនៅលើសន្លឹកប្រឡងឡើយ ។ សន្លឹកប្រឡងណាដែលមានសញ្ញាសម្គាល់នឹងត្រូវបានពិន្ទុសូន្យ ។',
+                    'សរសេរដំណោះស្រាយឱ្យបានច្បាស់លាស់ និងត្រឹមត្រូវតាមលំដាប់លំដោយ ។',
+                  ],
+            items: normalizedItems,
+          };
+
+          return {
+            ok: true,
+            modelUsed: candidate.name,
+            examPackage,
+            detectedSummary: {
+              questionCount: normalizedItems.length,
+              mcqCount: normalizedItems.filter((i) => i.format === 'mcq').length,
+              essayCount: normalizedItems.filter((i) => i.format === 'essay').length,
+              totalScore: finalTotalScore,
+              durationMinutes: finalDuration,
+              detectedSubject: finalSubject,
+              detectedGrade: finalGrade,
+            },
+          };
+        } catch (err: any) {
+          lastError = err?.message || String(err);
+          console.warn(`[parse-exam] Round ${round + 1} model ${candidate.name} failed:`, lastError);
+          if (isRetryableError(lastError)) {
+            sawRetryableThisRound = true;
+          }
+        }
+      }
+
+      if (!sawRetryableThisRound || round === MAX_RETRY_ROUNDS - 1 || isAborted?.()) {
+        break;
+      }
+
+      const delayMs = BACKOFF_MS[round] ?? 3000;
+      const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      onProgress?.(
+        `ម៉ាស៊ីន AI កំពុងមមាញឹកបណ្តោះអាសន្ន កំពុងរង់ចាំ ${Math.round(delayMs / 1000)} វិនាទី ដើម្បីព្យាយាមម្តងទៀត...`,
+        elapsedSec
+      );
+      await sleep(delayMs);
+    }
+
+    return {
+      ok: false,
+      error: formatFriendlyError(lastError),
+    };
+  };
+
+  // Single-shot JSON fallback mode for proxies/browsers that terminate streaming NDJSON responses
+  if (isJsonMode) {
+    const result = await runExamParse(Date.now(), undefined, () => req.signal?.aborted);
+    if (result.ok) {
+      return NextResponse.json(
+        {
+          success: true,
+          modelUsed: result.modelUsed,
+          examPackage: result.examPackage,
+          detectedSummary: result.detectedSummary,
+        },
+        {
+          status: 200,
+          headers: { 'Cache-Control': 'no-store' },
+        }
+      );
+    }
+    return NextResponse.json(
+      { success: false, error: result.error },
+      {
+        status: 502,
+        headers: { 'Cache-Control': 'no-store' },
+      }
+    );
+  }
+
   // Stream NDJSON with keep-alive progress heartbeats so Cloud Run / proxy NEVER times out
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      let closed = false;
       const sendEvent = (payload: Record<string, unknown>) => {
+        if (closed || req.signal?.aborted) return;
         try {
           controller.enqueue(encoder.encode(JSON.stringify(payload) + '\n'));
         } catch {
-          // stream already closed
+          closed = true;
         }
       };
 
@@ -710,10 +1178,12 @@ ${extractedTexts.length > 0 ? extractedTexts.join('\n\n') : ''}
         message: 'កំពុងអានឯកសារវិញ្ញាសា និងបញ្ជូនទៅម៉ាស៊ីន AI...',
       });
 
-      let lastError = 'មិនអាចភ្ជាប់ទៅម៉ាស៊ីន AI បានទេ';
       let currentStatusOverride: string | null = null;
-
       const heartbeat = setInterval(() => {
+        if (closed || req.signal?.aborted) {
+          clearInterval(heartbeat);
+          return;
+        }
         const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
         const stageMsg =
           currentStatusOverride ||
@@ -727,380 +1197,50 @@ ${extractedTexts.length > 0 ? extractedTexts.join('\n\n') : ''}
           elapsedSec,
           message: stageMsg,
         });
-      }, 3000);
+      }, 2500);
 
-      const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-      const isRetryableError = (msg: string): boolean => {
-        const lower = msg.toLowerCase();
-        return (
-          lower.includes('503') ||
-          lower.includes('unavailable') ||
-          lower.includes('high demand') ||
-          lower.includes('overloaded') ||
-          lower.includes('429') ||
-          lower.includes('resource_exhausted') ||
-          lower.includes('500') ||
-          lower.includes('502') ||
-          lower.includes('504') ||
-          lower.includes('deadline') ||
-          lower.includes('timeout') ||
-          lower.includes('fetch failed') ||
-          lower.includes('econnreset')
-        );
+      const onAbort = () => {
+        closed = true;
+        clearInterval(heartbeat);
       };
-
-      const formatFriendlyError = (msg: string): string => {
-        const lower = msg.toLowerCase();
-        if (lower.includes('503') || lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
-          return 'ម៉ាស៊ីន AI កំពុងមានអ្នកប្រើប្រាស់ច្រើនបណ្តោះអាសន្ន (503 High Demand) — ប្រព័ន្ធបានព្យាយាមភ្ជាប់ឡើងវិញដោយស្វ័យប្រវត្តិច្រើនដងហើយ ប៉ុន្តែម៉ាស៊ីននៅតែមមាញឹក។ សូមរង់ចាំ ១០–២០ វិនាទី រួចចុច «វិភាគវិញ្ញាសា» ម្តងទៀត ។';
-        }
-        if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
-          return 'ដែនកំណត់ការប្រើប្រាស់ AI បណ្តោះអាសន្នត្រូវបានពេញ (429) — សូមរង់ចាំបន្តិច រួចសាកល្បងម្តងទៀត ឬពិនិត្យ API key ក្នុង Settings > Secrets ។';
-        }
-        if (lower.includes('403') || lower.includes('permission_denied') || lower.includes('api_key_invalid')) {
-          return 'មានបញ្ហាជាមួយ GEMINI_API_KEY — សូមពិនិត្យឡើងវិញនៅក្នុង Settings > Secrets ។';
-        }
-        return `មិនអាចវិភាគឯកសារវិញ្ញាសាបានទេ សូមសាកល្បងម្តងទៀត (${msg.slice(0, 140)})`;
-      };
-
-      const MAX_RETRY_ROUNDS = 3;
-      const BACKOFF_MS = [2000, 4500, 7500];
+      req.signal?.addEventListener('abort', onAbort, { once: true });
 
       try {
-        for (let round = 0; round < MAX_RETRY_ROUNDS; round++) {
-          let sawRetryableThisRound = false;
+        const result = await runExamParse(
+          startedAt,
+          (message, elapsedSec) => {
+            currentStatusOverride = message;
+            sendEvent({ type: 'progress', elapsedSec, message });
+          },
+          () => closed || req.signal?.aborted
+        );
 
-          for (const candidate of CANDIDATE_MODELS) {
-            try {
-              if (round > 0) {
-                const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-                currentStatusOverride = `ម៉ាស៊ីន AI កំពុងមមាញឹក កំពុងព្យាយាមភ្ជាប់ឡើងវិញដោយស្វ័យប្រវត្តិ (ជុំទី ${round + 1}/${MAX_RETRY_ROUNDS})...`;
-                sendEvent({
-                  type: 'progress',
-                  elapsedSec,
-                  message: currentStatusOverride,
-                });
-              }
-
-              const response = await ai.models.generateContent({
-                model: candidate.name,
-                contents: { parts: contentParts },
-                config: {
-                  systemInstruction,
-                  responseMimeType: 'application/json',
-                  responseSchema: PARSED_EXAM_RESPONSE_SCHEMA,
-                  maxOutputTokens: 65536,
-                  ...(candidate.thinkingLevel
-                    ? { thinkingConfig: { thinkingLevel: candidate.thinkingLevel } }
-                    : {}),
-                },
-              });
-
-              const rawText = response.text;
-              if (!rawText) {
-                lastError = `Model ${candidate.name} returned empty output`;
-                sawRetryableThisRound = true;
-                continue;
-              }
-
-              const parsed = deepSanitize(parseJsonWithLatexRepair(rawText));
-              if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-                lastError = `Model ${candidate.name} returned no exam items`;
-                continue;
-              }
-
-              // Automatic completeness verification + continuation pass:
-              // If the exam header indicates more points or a long duration (e.g., 125 pts / 150 min)
-              // or MAX_TOKENS occurred, scan again to capture ANY remaining missed exercises.
-              const detectedTotal = Number(parsed.detectedTotalScore) || 0;
-              const detectedDur = Number(parsed.detectedDurationMinutes) || 0;
-              for (let contPass = 0; contPass < 2; contPass++) {
-                const currentSumPts = parsed.items.reduce(
-                  (acc: number, it: any) => acc + (Number(it?.points) || 0),
-                  0
-                );
-                const finishReason = response.candidates?.[0]?.finishReason;
-                const likelyIncomplete =
-                  (detectedTotal >= 30 && currentSumPts < detectedTotal * 0.85) ||
-                  (detectedDur >= 90 && parsed.items.length < 4 && (detectedTotal === 0 || currentSumPts < detectedTotal * 0.9)) ||
-                  (contPass === 0 && finishReason === 'MAX_TOKENS');
-
-                if (!likelyIncomplete) break;
-
-                const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-                currentStatusOverride = `កំពុងអានផ្ទៀងផ្ទាត់ទំព័របន្តដើម្បីស្រង់សំណួរដែលនៅសល់ឱ្យអស់ (បច្ចុប្បន្នបាន ${parsed.items.length} សំណួរ / ${Math.round(currentSumPts)} ពិន្ទុ)...`;
-                sendEvent({
-                  type: 'progress',
-                  elapsedSec,
-                  message: currentStatusOverride,
-                });
-
-                const alreadyList = parsed.items
-                  .map(
-                    (it: any, i: number) =>
-                      `${i + 1}. [${String(it?.orderLabel || '')}] (${Number(it?.points) || 0} ពិន្ទុ) ${String(
-                        it?.prompt || ''
-                      ).slice(0, 120)}`
-                  )
-                  .join('\n');
-
-                const continuationPrompt = `
-អ្នកទើបតែស្រង់បានសំណួរចំនួន ${parsed.items.length} សំណួរ (សរុប ${Math.round(
-                  currentSumPts
-                )} ពិន្ទុ) ខណៈដែលវិញ្ញាសាដើមអាចមានពិន្ទុសរុប ${
-                  detectedTotal > 0 ? detectedTotal : fallbackTotalScore
-                } ពិន្ទុ និងរយៈពេល ${detectedDur > 0 ? detectedDur : fallbackDuration} នាទី។
-
-សំណួរដែលអ្នកបានស្រង់រួចហើយ៖
-${alreadyList}
-
-ភារកិច្ចបន្ត (សំខាន់បំផុត)៖
-1. សូមត្រឡប់ទៅអានឯកសារវិញ្ញាសាដើម **គ្រប់ទំព័រទាំងអស់ ពីទំព័រទី១ ដល់ទំព័រចុងក្រោយ ទាំងជួរឆ្វេង និងជួរស្តាំ** ឱ្យបានល្អិតល្អន់ ។
-2. ស្រង់ **តែសំណួរ និងលំហាត់ដែលនៅសល់ (មិនទាន់មានក្នុងបញ្ជីខាងលើ)** ឱ្យបានពេញលេញ ១០០% ព្រមទាំងដំណោះស្រាយលម្អិត (solutionSteps), អត្រាកំណែ (rubricTiers), និង ៣ របៀបដោះស្រាយច្រឡំរបស់សិស្ស (studentMistakeSolutions) ។
-3. ហាមស្រង់សំណួរដែលមានក្នុងបញ្ជីខាងលើឡើងវិញ ។ ប្រសិនបើពិនិត្យច្បាស់ថាពិតជាអស់សំណួរហើយ សូមត្រឡប់ items: [] ។
-`.trim();
-
-                try {
-                  const contParts = [
-                    ...contentParts.slice(0, -1),
-                    { text: `${promptText}\n\n${continuationPrompt}` },
-                  ];
-                  const contRes = await ai.models.generateContent({
-                    model: candidate.name,
-                    contents: { parts: contParts },
-                    config: {
-                      systemInstruction,
-                      responseMimeType: 'application/json',
-                      responseSchema: PARSED_EXAM_RESPONSE_SCHEMA,
-                      maxOutputTokens: 65536,
-                      ...(candidate.thinkingLevel
-                        ? { thinkingConfig: { thinkingLevel: candidate.thinkingLevel } }
-                        : {}),
-                    },
-                  });
-
-                  const contText = contRes.text;
-                  if (!contText) break;
-                  const contParsed = deepSanitize(parseJsonWithLatexRepair(contText));
-                  if (!contParsed || !Array.isArray(contParsed.items) || contParsed.items.length === 0) {
-                    break;
-                  }
-
-                  const existingKeys = new Set(
-                    parsed.items.map((it: any) =>
-                      `${String(it?.orderLabel || '').trim().toLowerCase()}::${String(it?.prompt || '')
-                        .replace(/\s+/g, '')
-                        .slice(0, 45)
-                        .toLowerCase()}`
-                    )
-                  );
-
-                  let addedCount = 0;
-                  for (const newItem of contParsed.items) {
-                    const key = `${String(newItem?.orderLabel || '').trim().toLowerCase()}::${String(
-                      newItem?.prompt || ''
-                    )
-                      .replace(/\s+/g, '')
-                      .slice(0, 45)
-                      .toLowerCase()}`;
-                    if (!existingKeys.has(key) && String(newItem?.prompt || '').trim().length > 0) {
-                      existingKeys.add(key);
-                      parsed.items.push(newItem);
-                      addedCount++;
-                    }
-                  }
-                  if (addedCount === 0) break;
-                } catch (contErr) {
-                  console.warn('[parse-exam] Continuation pass skipped due to error:', contErr);
-                  break;
-                }
-              }
-              currentStatusOverride = null;
-
-              const finalGrade = autoDetectMeta
-                ? normalizeGrade(parsed.detectedGrade, fallbackGrade)
-                : fallbackGrade;
-              const finalSubject =
-                autoDetectMeta &&
-                parsed.detectedSubject &&
-                String(parsed.detectedSubject).trim().length > 1
-                  ? String(parsed.detectedSubject).trim()
-                  : fallbackSubject;
-              const finalTrack = autoDetectMeta
-                ? normalizeTrack(parsed.detectedTrack, fallbackTrack)
-                : fallbackTrack;
-              const finalSchoolName =
-                autoDetectMeta &&
-                parsed.detectedSchoolName &&
-                String(parsed.detectedSchoolName).trim().length > 2
-                  ? String(parsed.detectedSchoolName).trim()
-                  : fallbackSchoolName;
-              const finalSessionDate =
-                autoDetectMeta &&
-                parsed.detectedSessionDate &&
-                String(parsed.detectedSessionDate).trim().length > 2
-                  ? String(parsed.detectedSessionDate).trim()
-                  : fallbackSessionDate;
-
-              const subjectCode = finalSubject.includes('គណិត')
-                ? 'M'
-                : finalSubject.includes('រូប')
-                ? 'P'
-                : finalSubject.includes('គីមី')
-                ? 'C'
-                : finalSubject.includes('ជីវ')
-                ? 'B'
-                : finalSubject.includes('ខ្មែរ')
-                ? 'K'
-                : 'S';
-              const trackCode =
-                finalTrack === 'វិទ្យាសាស្ត្រសង្គម'
-                  ? 'S'
-                  : finalTrack === 'វិទ្យាសាស្ត្រ'
-                  ? 'N'
-                  : 'G';
-              const khmerToAsciiMap: Record<string, string> = {
-                '០': '0',
-                '១': '1',
-                '២': '2',
-                '៣': '3',
-                '៤': '4',
-                '៥': '5',
-                '៦': '6',
-                '៧': '7',
-                '៨': '8',
-                '៩': '9',
-              };
-              const gradeNum =
-                (finalGrade.replace(/[^0-9០-៩]/g, '') || '12')
-                  .split('')
-                  .map((ch) => khmerToAsciiMap[ch] ?? ch)
-                  .join('') + trackCode;
-
-              const normalizedItems = normalizeParsedItems(parsed.items, subjectCode, gradeNum);
-
-              const sumItemPoints =
-                Math.round(normalizedItems.reduce((s, it) => s + it.points, 0) * 10) / 10;
-              const sumItemDuration = normalizedItems.reduce(
-                (s, it) => s + it.durationMinutes,
-                0
-              );
-
-              const finalTotalScore = sumItemPoints > 0 ? sumItemPoints : fallbackTotalScore;
-              let finalDuration =
-                autoDetectMeta && Number(parsed.detectedDurationMinutes) >= 15
-                  ? Math.round(Number(parsed.detectedDurationMinutes))
-                  : sumItemDuration >= 15
-                  ? sumItemDuration
-                  : fallbackDuration;
-
-              if (normalizedItems.length > 0 && sumItemDuration !== finalDuration) {
-                const diff = finalDuration - sumItemDuration;
-                const lastIdx = normalizedItems.length - 1;
-                if (normalizedItems[lastIdx].durationMinutes + diff >= 5) {
-                  normalizedItems[lastIdx].durationMinutes += diff;
-                } else {
-                  finalDuration = sumItemDuration;
-                }
-              }
-
-              const defaultExamTitle =
-                examType === 'monthly'
-                  ? `ប្រឡងប្រចាំខែ${monthLabel}`
-                  : EXAM_TYPE_LABELS[examType];
-              const finalExamTitle =
-                autoDetectMeta &&
-                parsed.detectedTitle &&
-                String(parsed.detectedTitle).trim().length > 2
-                  ? String(parsed.detectedTitle).trim()
-                  : defaultExamTitle;
-
-              const trackSuffix = finalTrack !== 'ទូទៅ' ? ` ${finalTrack}` : '';
-              const examPackage: ExamPackage = {
-                id: `exam-upload-${Date.now()}`,
-                title: `${finalExamTitle} — ${finalSubject} ${finalGrade}${trackSuffix} (Upload)`,
-                createdAt: new Date().toISOString().split('T')[0],
-                metadata: {
-                  schoolName: finalSchoolName,
-                  provinceOrDistrict: 'មន្ទីរអប់រំ យុវជន និងកីឡា',
-                  examType,
-                  examTitle: finalExamTitle,
-                  monthLabel,
-                  academicYear,
-                  examSessionDate: finalSessionDate,
-                  grade: finalGrade,
-                  track: finalTrack,
-                  subject: finalSubject,
-                  durationMinutes: finalDuration,
-                  totalScore: finalTotalScore,
-                  authorName,
-                  authorPhone,
-                  lunarDate:
-                    parsed.lunarDate ||
-                    'ថ្ងៃ.......... ........កើត/រោច ខែ.......... ឆ្នាំ.......... ពុទ្ធសករាជ ២៥៦៩',
-                  solarDate: 'ថ្ងៃទី..... ខែ.......... ឆ្នាំ២០២៦',
-                  locationName: finalSchoolName.includes('ស្គន់') ? 'ស្គន់' : '.............',
-                },
-                instructions:
-                  Array.isArray(parsed.instructions) && parsed.instructions.length > 0
-                    ? parsed.instructions
-                    : [
-                        'បេក្ខជនមិនត្រូវធ្វើសញ្ញាសម្គាល់អ្វីមួយនៅលើសន្លឹកប្រឡងឡើយ ។ សន្លឹកប្រឡងណាដែលមានសញ្ញាសម្គាល់នឹងត្រូវបានពិន្ទុសូន្យ ។',
-                        'សរសេរដំណោះស្រាយឱ្យបានច្បាស់លាស់ និងត្រឹមត្រូវតាមលំដាប់លំដោយ ។',
-                      ],
-                items: normalizedItems,
-              };
-
-              sendEvent({
-                type: 'result',
-                success: true,
-                modelUsed: candidate.name,
-                examPackage,
-                detectedSummary: {
-                  questionCount: normalizedItems.length,
-                  mcqCount: normalizedItems.filter((i) => i.format === 'mcq').length,
-                  essayCount: normalizedItems.filter((i) => i.format === 'essay').length,
-                  totalScore: finalTotalScore,
-                  durationMinutes: finalDuration,
-                  detectedSubject: finalSubject,
-                  detectedGrade: finalGrade,
-                },
-              });
-              return;
-            } catch (err: any) {
-              lastError = err?.message || String(err);
-              console.warn(`[parse-exam] Round ${round + 1} model ${candidate.name} failed:`, lastError);
-              if (isRetryableError(lastError)) {
-                sawRetryableThisRound = true;
-              }
-            }
-          }
-
-          if (!sawRetryableThisRound || round === MAX_RETRY_ROUNDS - 1) {
-            break;
-          }
-
-          const delayMs = BACKOFF_MS[round] ?? 5000;
-          const elapsedSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+        currentStatusOverride = null;
+        if (result.ok) {
           sendEvent({
-            type: 'progress',
-            elapsedSec,
-            message: `ម៉ាស៊ីន AI កំពុងមមាញឹកបណ្តោះអាសន្ន កំពុងរង់ចាំ ${Math.round(delayMs / 1000)} វិនាទី ដើម្បីព្យាយាមម្តងទៀត...`,
+            type: 'result',
+            success: true,
+            modelUsed: result.modelUsed,
+            examPackage: result.examPackage,
+            detectedSummary: result.detectedSummary,
           });
-          await sleep(delayMs);
+        } else {
+          sendEvent({
+            type: 'error',
+            success: false,
+            error: result.error,
+          });
         }
-
-        sendEvent({
-          type: 'error',
-          success: false,
-          error: formatFriendlyError(lastError),
-        });
       } finally {
         clearInterval(heartbeat);
-        try {
-          controller.close();
-        } catch {
-          // already closed
+        req.signal?.removeEventListener('abort', onAbort);
+        if (!closed) {
+          closed = true;
+          try {
+            controller.close();
+          } catch {
+            // already closed
+          }
         }
       }
     },

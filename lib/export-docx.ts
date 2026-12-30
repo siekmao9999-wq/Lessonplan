@@ -19,6 +19,7 @@ import {
   MathSubSuperScript,
   MathFraction,
   MathRadical,
+  MathLimitLower,
 } from 'docx';
 import { LessonPlanData, Step3Activity, Step3Exercise } from '@/types/lesson-plan';
 import { repairBrokenMultilineMath, sanitizeLessonPlanData } from '@/lib/exam-math-verifier';
@@ -225,6 +226,8 @@ function parseFormulaChildren(rawStr: string): any[] {
   let str = normalizeRawText(rawStr)
     .replace(/\\displaystyle\b/g, '')
     .replace(/\\limits\b/g, '')
+    .replace(/\\lim\s+_/g, '\\lim_')
+    .replace(/\blim\s+_/g, 'lim_')
     .replace(/\\d?frac\b|\\tfrac\b/g, '\\frac')
     .replace(/\\(?:text|mathrm|rm|ce)\{([^}]*)\}/g, '$1')
     .replace(/\\left\(/g, '(')
@@ -465,12 +468,21 @@ function parseFormulaChildren(rawStr: string): any[] {
         i = cur;
         continue;
       } else if (sub) {
-        elements.push(
-          new MathSubScript({
-            children: baseChildren,
-            subScript: parseFormulaChildren(sub),
-          })
-        );
+        if (base === 'lim' || base === '\\lim') {
+          elements.push(
+            new MathLimitLower({
+              children: [new MathRun('lim')],
+              limit: parseFormulaChildren(sub),
+            })
+          );
+        } else {
+          elements.push(
+            new MathSubScript({
+              children: baseChildren,
+              subScript: parseFormulaChildren(sub),
+            })
+          );
+        }
         i = cur;
         continue;
       }

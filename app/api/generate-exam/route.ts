@@ -16,7 +16,7 @@ import { repairBrokenMultilineMath } from '@/lib/exam-math-verifier';
 
 export const dynamic = 'force-dynamic';
 
-const CANDIDATE_MODELS = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite'];
+const CANDIDATE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
 interface GenerateExamRequest {
   grade: string;

@@ -57,6 +57,9 @@ import {
   Sigma,
   Scissors,
   BadgeCheck,
+  FileEdit,
+  UploadCloud,
+  Search,
 } from 'lucide-react';
 import {
   ExamPackage,
@@ -105,11 +108,19 @@ import {
   resolveMcqOptions,
 } from '@/lib/exam-mcq-helper';
 
+import { ExistingExamEditor } from '@/components/exam/ExistingExamEditor';
+import UploadExamModal from '@/components/exam/UploadExamModal';
+
 const HISTORY_STORAGE_KEY = 'krouplan_exam_skill_history';
+const SAVED_EXAM_PACKAGES_KEY = 'krouplan_saved_exam_packages_v1';
 const MAX_HISTORY_ITEMS = 15;
 
+function createSkillHistoryId(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 type DifficultyProfileId = 'standard' | 'easy' | 'medium' | 'hard' | 'advanced';
-type PreviewTabId = 'paper' | 'answer' | 'blueprint' | 'guide';
+type PreviewTabId = 'paper' | 'edit' | 'answer' | 'blueprint' | 'guide';
 
 interface StoredSkillHistoryEntry {
   id: string;
@@ -277,6 +288,41 @@ export function ExamSkillStudioView({
   });
   const [showHistory, setShowHistory] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showExistingManager, setShowExistingManager] = useState<boolean>(false);
+  const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
+  const [existingSearch, setExistingSearch] = useState<string>('');
+  const [existingSourceFilter, setExistingSourceFilter] = useState<'all' | 'skill' | 'studio'>('all');
+  const [studioPackages, setStudioPackages] = useState<ExamPackage[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem(SAVED_EXAM_PACKAGES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore corrupted storage
+    }
+    return [];
+  });
+  const previewSectionRef = React.useRef<HTMLElement>(null);
+
+  const refreshStudioPackages = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(SAVED_EXAM_PACKAGES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setStudioPackages(parsed);
+          return;
+        }
+      }
+      setStudioPackages([]);
+    } catch {
+      setStudioPackages([]);
+    }
+  };
 
   const persistHistory = (entries: StoredSkillHistoryEntry[]) => {
     setHistory(entries);
@@ -894,13 +940,111 @@ export function ExamSkillStudioView({
     }
   };
 
-  const handleLoadHistory = (entry: StoredSkillHistoryEntry) => {
+  const handleLoadHistory = (entry: StoredSkillHistoryEntry, targetTab: PreviewTabId = 'paper') => {
     setGeneratedPkg(entry.pkg);
     setGeneratedSource(entry.sourceMode);
     setGeneratedModel(entry.modelUsed || null);
-    setPreviewTab('paper');
+    setPreviewTab(targetTab);
     setShowHistory(false);
+    setShowExistingManager(false);
     onNotify?.('info', `បានបើក៖ ${entry.pkg.title}`);
+    setTimeout(() => {
+      previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleOpenExistingExam = (
+    pkg: ExamPackage,
+    sourceKind: 'skill' | 'studio',
+    targetTab: PreviewTabId,
+    sourceMode: 'ai' | 'template' = 'ai',
+    modelUsed?: string
+  ) => {
+    setGeneratedPkg(pkg);
+    setGeneratedSource(sourceKind === 'skill' ? sourceMode : 'ai');
+    setGeneratedModel(modelUsed || (sourceKind === 'studio' ? 'Exam Studio' : null));
+    setPreviewTab(targetTab);
+    setShowExistingManager(false);
+    setShowHistory(false);
+    onNotify?.(
+      'info',
+      targetTab === 'edit' ? `កំពុងកែសម្រួល៖ ${pkg.title}` : `បានបើក៖ ${pkg.title}`
+    );
+    setTimeout(() => {
+      previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleSaveEditedExam = (updated: ExamPackage) => {
+    setGeneratedPkg(updated);
+    const activeSource: 'ai' | 'template' = generatedSource || 'ai';
+    const existingHistoryIdx = history.findIndex((h) => h.pkg.id === updated.id);
+    const nextHistory: StoredSkillHistoryEntry[] =
+      existingHistoryIdx >= 0
+        ? history.map((h, i) =>
+            i === existingHistoryIdx
+              ? { ...h, pkg: updated, savedAt: new Date().toISOString() }
+              : h
+          )
+        : [
+            {
+              id: createSkillHistoryId('skill_edit'),
+              savedAt: new Date().toISOString(),
+              sourceMode: activeSource,
+              modelUsed: generatedModel || 'បានកែសម្រួល',
+              pkg: updated,
+            },
+            ...history,
+          ].slice(0, MAX_HISTORY_ITEMS);
+    persistHistory(nextHistory);
+
+    // Keep Exam Studio saved packages synchronized if this exam lives there
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(SAVED_EXAM_PACKAGES_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.some((p: ExamPackage) => p?.id === updated.id)) {
+            const nextStudio = parsed.map((p: ExamPackage) =>
+              p?.id === updated.id ? updated : p
+            );
+            window.localStorage.setItem(SAVED_EXAM_PACKAGES_KEY, JSON.stringify(nextStudio));
+            setStudioPackages(nextStudio);
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    onNotify?.('success', `បានរក្សាទុកការកែប្រែ៖ ${updated.title}`);
+  };
+
+  const handleExamUploaded = (
+    pkg: ExamPackage,
+    summary: { questionCount: number; mcqCount: number; essayCount: number; totalScore: number; durationMinutes: number }
+  ) => {
+    const newEntry: StoredSkillHistoryEntry = {
+      id: createSkillHistoryId('skill_upload'),
+      savedAt: new Date().toISOString(),
+      sourceMode: 'ai',
+      modelUsed: 'Imported Exam',
+      pkg,
+    };
+    persistHistory([newEntry, ...history].slice(0, MAX_HISTORY_ITEMS));
+    setGeneratedPkg(pkg);
+    setGeneratedSource('ai');
+    setGeneratedModel('Imported Exam');
+    setPreviewTab('edit');
+    setShowUploadModal(false);
+    setShowExistingManager(false);
+    onNotify?.(
+      'success',
+      `បាននាំចូល ${toKhmerDigits(summary.questionCount)} សំណួរ (${toKhmerDigits(summary.totalScore)} ពិន្ទុ) — អាចកែសម្រួលបានភ្លាម`
+    );
+    setTimeout(() => {
+      previewSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
   const handleDeleteHistory = (id: string) => {
@@ -909,6 +1053,60 @@ export function ExamSkillStudioView({
     setConfirmDeleteId(null);
     onNotify?.('info', 'បានលុបវិញ្ញាសាចេញពីប្រវត្តិ');
   };
+
+  const combinedExistingExams = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<{
+      key: string;
+      sourceKind: 'skill' | 'studio';
+      historyId?: string;
+      sourceMode: 'ai' | 'template';
+      modelUsed?: string;
+      savedAt: string;
+      pkg: ExamPackage;
+    }> = [];
+
+    for (const h of history) {
+      if (!h.pkg?.id || seen.has(h.pkg.id)) continue;
+      seen.add(h.pkg.id);
+      list.push({
+        key: `skill_${h.id}`,
+        sourceKind: 'skill',
+        historyId: h.id,
+        sourceMode: h.sourceMode,
+        modelUsed: h.modelUsed,
+        savedAt: h.savedAt,
+        pkg: h.pkg,
+      });
+    }
+
+    for (const pkg of studioPackages) {
+      if (!pkg?.id || seen.has(pkg.id)) continue;
+      seen.add(pkg.id);
+      list.push({
+        key: `studio_${pkg.id}`,
+        sourceKind: 'studio',
+        sourceMode: 'ai',
+        modelUsed: 'Exam Studio',
+        savedAt: pkg.createdAt || new Date().toISOString(),
+        pkg,
+      });
+    }
+
+    const q = existingSearch.trim().toLowerCase();
+    return list.filter((entry) => {
+      if (existingSourceFilter !== 'all' && entry.sourceKind !== existingSourceFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        entry.pkg.title.toLowerCase().includes(q) ||
+        entry.pkg.metadata.grade.toLowerCase().includes(q) ||
+        entry.pkg.metadata.subject.toLowerCase().includes(q) ||
+        entry.pkg.metadata.schoolName.toLowerCase().includes(q)
+      );
+    });
+  }, [history, studioPackages, existingSearch, existingSourceFilter]);
 
   const totalItemsPreview = fillBlankCount + mcqCount + essayCount;
 
@@ -962,10 +1160,38 @@ export function ExamSkillStudioView({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => setShowHistory((prev) => !prev)}
+              onClick={() => setShowUploadModal(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold transition cursor-pointer shadow-sm"
+              title="Upload វិញ្ញាសាមានស្រាប់ (PDF, Word, រូបភាព ឬអត្ថបទ) ដើម្បីកែប្រែភ្លាមៗ"
+            >
+              <UploadCloud className="w-4 h-4 shrink-0" />
+              <span>Upload វិញ្ញាសាស្រាប់</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                refreshStudioPackages();
+                setShowHistory(false);
+                setShowExistingManager((prev) => !prev);
+              }}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition cursor-pointer shadow-sm ${
+                showExistingManager
+                  ? 'bg-white text-indigo-800 ring-2 ring-amber-300'
+                  : 'bg-white/95 text-indigo-800 hover:bg-white'
+              }`}
+            >
+              <FileEdit className="w-4 h-4 shrink-0" />
+              <span>កែសម្រួលវិញ្ញាសាមានស្រាប់</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowExistingManager(false);
+                setShowHistory((prev) => !prev);
+              }}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-xs font-bold transition cursor-pointer"
             >
-              <History className="w-4 h-4 text-amber-300" />
+              <History className="w-4 h-4 text-amber-300 shrink-0" />
               <span>ប្រវត្តិ ({toKhmerDigits(history.length)})</span>
             </button>
             {onOpenExamStudio && (
@@ -974,7 +1200,7 @@ export function ExamSkillStudioView({
                 onClick={onOpenExamStudio}
                 className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/35 hover:bg-slate-950/55 border border-white/20 text-xs font-bold transition cursor-pointer"
               >
-                <Layers className="w-4 h-4 text-sky-300" />
+                <Layers className="w-4 h-4 text-sky-300 shrink-0" />
                 <span>បើក Exam Studio</span>
               </button>
             )}
@@ -1005,6 +1231,195 @@ export function ExamSkillStudioView({
           })}
         </div>
       </section>
+
+      {/* =========================================================
+          ORGANIZED EXISTING EXAM MANAGER & IMPORT PANEL
+         ========================================================= */}
+      {showExistingManager && (
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm p-5 sm:p-6 space-y-5">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <FileEdit className="w-5 h-5 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  កែសម្រួលវិញ្ញាសាមានស្រាប់
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                ជ្រើសវិញ្ញាសាដែលបានរក្សាទុកដើម្បីកែសម្រួលភ្លាម ឬនាំចូលឯកសារ PDF, Word (.docx) និងរូបភាពវិញ្ញាសាចាស់មកកែថ្មី។
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowUploadModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+              >
+                <UploadCloud className="w-4 h-4 shrink-0" />
+                <span>នាំចូល PDF / Word / រូបភាព</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExistingManager(false)}
+                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                aria-label="បិទផ្ទាំងវិញ្ញាសាមានស្រាប់"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Search & Source Filter Tabs */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={existingSearch}
+                onChange={(e) => setExistingSearch(e.target.value)}
+                placeholder="ស្វែងរកតាមចំណងជើង ថ្នាក់ មុខវិជ្ជា ឬសាលារៀន..."
+                className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+              />
+            </div>
+
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 self-start sm:self-auto">
+              {(
+                [
+                  { id: 'all', label: `ទាំងអស់ (${toKhmerDigits(history.length + studioPackages.filter((sp) => !history.some((h) => h.pkg?.id === sp?.id)).length)})` },
+                  { id: 'skill', label: `ពី SKILL (${toKhmerDigits(history.length)})` },
+                  { id: 'studio', label: `ពី Exam Studio` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setExistingSourceFilter(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                    existingSourceFilter === tab.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Tidy Hairline-Divided Exam List */}
+          {combinedExistingExams.length === 0 ? (
+            <div className="py-10 text-center space-y-3 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+              <FileText className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                មិនទាន់មានវិញ្ញាសាត្រូវនឹងការស្វែងរកទេ — សាកល្បងនាំចូលឯកសារ PDF, Word ឬរូបភាពវិញ្ញាសាមានស្រាប់។
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowUploadModal(true)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold cursor-pointer"
+              >
+                <UploadCloud className="w-3.5 h-3.5" />
+                <span>នាំចូលវិញ្ញាសាឥឡូវនេះ</span>
+              </button>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800 max-h-[380px] overflow-y-auto">
+              {combinedExistingExams.map((entry) => (
+                <div
+                  key={entry.key}
+                  className="py-3.5 px-1 sm:px-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
+                >
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {entry.pkg.title}
+                    </h3>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-medium text-indigo-600 dark:text-indigo-400">
+                        {entry.sourceKind === 'skill' ? 'SKILL' : 'Exam Studio'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>{entry.pkg.metadata.grade}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{entry.pkg.metadata.subject}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{toKhmerDigits(entry.pkg.items.length)} សំណួរ</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{toKhmerDigits(entry.pkg.metadata.totalScore)} ពិន្ទុ</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{toKhmerDigits(entry.pkg.metadata.durationMinutes)} នាទី</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleOpenExistingExam(
+                          entry.pkg,
+                          entry.sourceKind,
+                          'edit',
+                          entry.sourceMode,
+                          entry.modelUsed
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      <PenLine className="w-3.5 h-3.5" />
+                      <span>កែសម្រួល</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleOpenExistingExam(
+                          entry.pkg,
+                          entry.sourceKind,
+                          'paper',
+                          entry.sourceMode,
+                          entry.modelUsed
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold transition cursor-pointer"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>មើល</span>
+                    </button>
+                    {entry.historyId && (
+                      confirmDeleteId === entry.historyId ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteHistory(entry.historyId!)}
+                            className="px-2 py-1.5 rounded bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                          >
+                            លុប
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold cursor-pointer"
+                          >
+                            ទេ
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(entry.historyId!)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          title="លុបចេញពីប្រវត្តិ"
+                          aria-label="លុបចេញពីប្រវត្តិ"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* =========================================================
           HISTORY DRAWER (localStorage)
@@ -1063,14 +1478,24 @@ export function ExamSkillStudioView({
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-700">
-                    <button
-                      type="button"
-                      onClick={() => handleLoadHistory(entry)}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      បើកមើល
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleLoadHistory(entry, 'edit')}
+                        className="inline-flex items-center gap-1 text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                      >
+                        <PenLine className="w-3.5 h-3.5" />
+                        កែសម្រួល
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadHistory(entry, 'paper')}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:underline cursor-pointer"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        មើល
+                      </button>
+                    </div>
                     {confirmDeleteId === entry.id ? (
                       <div className="flex items-center gap-1.5">
                         <button
@@ -2473,7 +2898,10 @@ export function ExamSkillStudioView({
           GENERATED PREVIEW & EXPORT WORKSPACE
          ========================================================= */}
       {generatedPkg && (
-        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <section
+          ref={previewSectionRef}
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden scroll-mt-4"
+        >
           {/* Action Toolbar */}
           <div className="p-4 bg-slate-50/80 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 no-print">
             <div className="flex flex-wrap items-center gap-2">
@@ -2561,10 +2989,11 @@ export function ExamSkillStudioView({
             </div>
           </div>
 
-          {/* 4 Preview Tabs */}
+          {/* 5 Preview & Edit Tabs */}
           <div className="flex flex-wrap gap-1 px-4 pt-3 border-b border-slate-200 dark:border-slate-800 no-print">
             {[
               { id: 'paper' as const, label: 'វិញ្ញាសាប្រឡង', icon: FileText },
+              { id: 'edit' as const, label: 'កែសម្រួលវិញ្ញាសា', icon: PenLine },
               { id: 'answer' as const, label: 'អត្រាកំណែ', icon: CheckCircle2 },
               { id: 'blueprint' as const, label: 'តារាងគម្រោង ១១ ជួរឈរ', icon: Table2 },
               { id: 'guide' as const, label: 'មគ្គុទ្ទេសក៍ SKILL', icon: Lightbulb },
@@ -2591,6 +3020,18 @@ export function ExamSkillStudioView({
 
           {/* Preview Body */}
           <div className="p-5 sm:p-7">
+            {/* TAB: IN-PLACE EXISTING EXAM EDITOR */}
+            {previewTab === 'edit' && (
+              <ExistingExamEditor
+                examPackage={generatedPkg}
+                onSave={handleSaveEditedExam}
+                onPreview={(draft) => {
+                  handleSaveEditedExam(draft);
+                  setPreviewTab('paper');
+                }}
+              />
+            )}
+
             {/* TAB 1: EXAM PAPER (Official Hun Sen Skun NGS Template — 100% Exact Match) */}
             {previewTab === 'paper' && (() => {
               const ngsSections = buildOfficialNgsSections(generatedPkg.items);
@@ -3265,6 +3706,27 @@ export function ExamSkillStudioView({
           </div>
         </section>
       )}
+
+      {/* Upload / Import Existing Exam Modal */}
+      <UploadExamModal
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        defaults={{
+          grade,
+          track,
+          subject: currentSubject.name,
+          examType,
+          monthLabel,
+          academicYear,
+          examSessionDate,
+          schoolName,
+          authorName,
+          authorPhone,
+          totalScore,
+          durationMinutes,
+        }}
+        onExamParsed={handleExamUploaded}
+      />
     </div>
   );
 }

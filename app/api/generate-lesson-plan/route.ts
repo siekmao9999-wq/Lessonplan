@@ -17,7 +17,7 @@ const ai = new GoogleGenAI({
 });
 
 // Candidate models for automatic failover when experiencing high demand (503 / 429)
-const CANDIDATE_MODELS = ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+const CANDIDATE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
 export async function POST(req: NextRequest) {
   let body: any = {};

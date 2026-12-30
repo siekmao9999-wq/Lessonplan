@@ -8,8 +8,9 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 const CANDIDATE_MODELS: Array<{ name: string; thinkingLevel?: ThinkingLevel }> = [
-  { name: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.HIGH },
   { name: 'gemini-3.1-flash-lite' },
+  { name: 'gemini-3.5-flash-lite' },
+  { name: 'gemini-3.8-flash' },
 ];
 
 

@@ -4,7 +4,7 @@ import { generateActivityTailoredSvg } from '@/lib/step-illustrations';
 
 export const dynamic = 'force-dynamic';
 
-const CANDIDATE_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite'];
+const CANDIDATE_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
 function sanitizeSvg(rawSvg: string): string {
   let svg = rawSvg.trim();

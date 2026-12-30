@@ -14,6 +14,7 @@ import {
   VerticalAlign,
   ImageRun,
   ISectionOptions,
+  TabStopType,
 } from 'docx';
 import { ExamPackage, ExamQuestionItem, toKhmerDigits } from '@/types/exam';
 import { textToParagraphChildren } from '@/lib/export-docx';
@@ -49,6 +50,19 @@ const SOLID_BORDER = {
   style: BorderStyle.SINGLE,
   size: 6,
   color: '334155',
+};
+
+const SOLID_BLACK_BORDER = {
+  style: BorderStyle.SINGLE,
+  size: 6,
+  color: '000000',
+};
+
+const ALL_BLACK_BORDERS = {
+  top: SOLID_BLACK_BORDER,
+  bottom: SOLID_BLACK_BORDER,
+  left: SOLID_BLACK_BORDER,
+  right: SOLID_BLACK_BORDER,
 };
 
 const ALL_BORDERS = {
@@ -162,10 +176,344 @@ function groupItemsBySection(items: ExamQuestionItem[]): { section: string; item
   return groups;
 }
 
+async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) {
+          resolve(null);
+          return;
+        }
+        const buf = await blob.arrayBuffer();
+        resolve(new Uint8Array(buf));
+      },
+      'image/png',
+      1
+    );
+  });
+}
+
+/**
+ * Renders the circular official NGS score stamp (ពិន្ទុ / ---- / totalScore) as a crisp high-DPI PNG.
+ */
+async function renderScoreStampPngBytes(totalScoreLabel: string): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null;
+  try {
+    if (document.fonts && typeof document.fonts.ready?.then === 'function') {
+      await Promise.race([
+        document.fonts.ready,
+        new Promise((resolve) => setTimeout(resolve, 400)),
+      ]);
+    }
+    const size = 360;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const cx = size / 2;
+    const cy = size / 2;
+    const r = 158;
+
+    ctx.clearRect(0, 0, size, size);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Label: ពិន្ទុ
+    ctx.fillStyle = '#0F172A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 46px "Khmer OS Siemreap", "Noto Sans Khmer", "Hanuman", sans-serif';
+    ctx.fillText('ពិន្ទុ', cx, cy - 42);
+
+    // Dotted horizontal divider
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 9]);
+    ctx.beginPath();
+    ctx.moveTo(cx - 72, cy + 8);
+    ctx.lineTo(cx + 72, cy + 8);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Total score value
+    ctx.font = '700 50px "Khmer OS Siemreap", "Noto Sans Khmer", "Hanuman", sans-serif';
+    ctx.fillText(totalScoreLabel, cx, cy + 62);
+
+    return await canvasToPngBytes(canvas);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Renders a crisp vector-like left curly brace '{' PNG for piecewise functions (\begin{cases}...\end{cases}).
+ */
+async function renderLeftCurlyBracePngBytes(heightPx: number): Promise<Uint8Array | null> {
+  if (typeof document === 'undefined') return null;
+  try {
+    const w = 40;
+    const h = Math.max(96, Math.min(260, heightPx));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const top = 8;
+    const bot = h - 8;
+    const mid = h / 2;
+    const rightX = 32;
+    const spineX = 18;
+    const tipX = 7;
+
+    ctx.beginPath();
+    ctx.moveTo(rightX, top);
+    ctx.quadraticCurveTo(spineX, top, spineX, top + 16);
+    ctx.lineTo(spineX, mid - 14);
+    ctx.quadraticCurveTo(spineX, mid, tipX, mid);
+    ctx.quadraticCurveTo(spineX, mid, spineX, mid + 14);
+    ctx.lineTo(spineX, bot - 16);
+    ctx.quadraticCurveTo(spineX, bot, rightX, bot);
+    ctx.stroke();
+
+    return await canvasToPngBytes(canvas);
+  } catch {
+    return null;
+  }
+}
+
+interface ParsedCasesBlock {
+  prefix: string;
+  rows: Array<{ expr: string; cond: string }>;
+  suffix: string;
+}
+
+function extractCasesBlock(prompt: string): ParsedCasesBlock | null {
+  const match = prompt.match(/^(.*?)\$([^$]*?)\\begin\{cases\}([\s\S]*?)\\end\{cases\}([^$]*?)\$([\s\S]*)$/);
+  if (!match) return null;
+  const [, beforeMath, mathPrefix, body, mathSuffix, afterMath] = match;
+  const rawRows = body
+    .split(/\\\\/)
+    .map((r) => r.trim())
+    .filter(Boolean);
+  if (rawRows.length === 0) return null;
+
+  const rows = rawRows.map((row) => {
+    const parts = row.split('&');
+    const exprRaw = (parts[0] || '').trim();
+    const condRaw = (parts.slice(1).join(' ') || '').trim();
+    const expr = exprRaw ? `$${exprRaw}$` : '';
+    // Keep Khmer words inside \text{...} as normal prose while math stays inside $...$
+    const cond = condRaw
+      .replace(/\\text\{([^}]*)\}/g, '$1')
+      .replace(/\\(?:mathrm|rm)\{([^}]*)\}/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const formattedCond = cond
+      ? cond.replace(/([a-zA-Z0-9]+\s*(?:\\leq?|\\geq?|\\neq?|=|<|>)\s*[+-]?[0-9a-zA-Z/\\]+)/g, '$$$1$$')
+      : '';
+    return { expr, cond: formattedCond };
+  });
+
+  const prefix = `${beforeMath}${mathPrefix.trim() ? `$${mathPrefix.trim()}$` : ''}`.trimEnd();
+  const suffix = `${mathSuffix.trim() ? `$${mathSuffix.trim()}$` : ''}${afterMath}`.trimStart();
+  return { prefix, rows, suffix };
+}
+
+function pNgsQuestion(
+  numLabel: string,
+  points: number,
+  prompt: string,
+  opts: { spaceBefore?: number; spaceAfter?: number } = {}
+): Paragraph {
+  return new Paragraph({
+    alignment: AlignmentType.LEFT,
+    spacing: {
+      before: opts.spaceBefore ?? 80,
+      after: opts.spaceAfter ?? 60,
+      line: 360,
+    },
+    indent: { left: 720, hanging: 380 },
+    children: [
+      new TextRun({
+        text: `${numLabel}.  `,
+        bold: true,
+        font: FONT_BODY,
+        size: 22,
+        color: COLOR_INK,
+      }),
+      new TextRun({
+        text: `( ${toKhmerDigits(points)} ពិន្ទុ )  `,
+        bold: true,
+        font: FONT_BODY,
+        size: 22,
+        color: COLOR_INK,
+      }),
+      ...textToParagraphChildren(prompt, {
+        size: 22,
+        font: FONT_BODY,
+        color: COLOR_INK,
+      }),
+    ],
+  });
+}
+
+async function buildNgsQuestionWithCasesBlocks(
+  numLabel: string,
+  points: number,
+  prompt: string
+): Promise<(Paragraph | Table)[]> {
+  const parsed = extractCasesBlock(prompt);
+  if (!parsed) {
+    return [pNgsQuestion(numLabel, points, prompt)];
+  }
+
+  const bracePng = await renderLeftCurlyBracePngBytes(parsed.rows.length * 48 + 16);
+  const exprParas = parsed.rows.map(
+    (r) =>
+      new Paragraph({
+        spacing: { before: 15, after: 15, line: 280 },
+        children: textToParagraphChildren(r.expr, { size: 22, font: FONT_BODY, color: COLOR_INK }),
+      })
+  );
+  const condParas = parsed.rows.map(
+    (r) =>
+      new Paragraph({
+        spacing: { before: 15, after: 15, line: 280 },
+        children: textToParagraphChildren(r.cond, { size: 21, font: FONT_BODY, color: COLOR_INK }),
+      })
+  );
+
+  const braceChildren: Paragraph[] = bracePng
+    ? [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 0 },
+          children: [
+            new ImageRun({
+              data: bracePng,
+              type: 'png',
+              transformation: {
+                width: 14,
+                height: Math.max(36, parsed.rows.length * 20),
+              },
+            }),
+          ],
+        }),
+      ]
+    : [
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          children: [new TextRun({ text: '{', font: 'Cambria Math', size: 48, color: COLOR_INK })],
+        }),
+      ];
+
+  const inlineTable = new Table({
+    width: { size: 96, type: WidthType.PERCENTAGE },
+    indent: { size: 340, type: WidthType.DXA },
+    rows: [
+      new TableRow({
+        children: [
+          makeCell(
+            [
+              new Paragraph({
+                spacing: { before: 20, after: 20, line: 340 },
+                children: [
+                  new TextRun({
+                    text: `${numLabel}.  `,
+                    bold: true,
+                    font: FONT_BODY,
+                    size: 22,
+                    color: COLOR_INK,
+                  }),
+                  new TextRun({
+                    text: `( ${toKhmerDigits(points)} ពិន្ទុ )  `,
+                    bold: true,
+                    font: FONT_BODY,
+                    size: 22,
+                    color: COLOR_INK,
+                  }),
+                  ...textToParagraphChildren(parsed.prefix, {
+                    size: 22,
+                    font: FONT_BODY,
+                    color: COLOR_INK,
+                  }),
+                ],
+              }),
+            ],
+            {
+              widthPct: 50,
+              borders: NO_BORDERS,
+              vAlign: 'center',
+              margins: { top: 20, bottom: 20, left: 0, right: 30 },
+            }
+          ),
+          makeCell(braceChildren, {
+            widthPct: 3,
+            borders: NO_BORDERS,
+            vAlign: 'center',
+            margins: { top: 0, bottom: 0, left: 0, right: 0 },
+          }),
+          makeCell(exprParas, {
+            widthPct: 14,
+            borders: NO_BORDERS,
+            vAlign: 'center',
+            margins: { top: 10, bottom: 10, left: 20, right: 40 },
+          }),
+          makeCell(condParas, {
+            widthPct: 15,
+            borders: NO_BORDERS,
+            vAlign: 'center',
+            margins: { top: 10, bottom: 10, left: 20, right: 40 },
+          }),
+          makeCell(
+            [
+              new Paragraph({
+                spacing: { before: 20, after: 20, line: 340 },
+                children: textToParagraphChildren(parsed.suffix, {
+                  size: 22,
+                  font: FONT_BODY,
+                  color: COLOR_INK,
+                }),
+              }),
+            ],
+            {
+              widthPct: 18,
+              borders: NO_BORDERS,
+              vAlign: 'center',
+              margins: { top: 20, bottom: 20, left: 30, right: 0 },
+            }
+          ),
+        ],
+      }),
+    ],
+  });
+
+  return [
+    inlineTable,
+    new Paragraph({ text: '', spacing: { before: 0, after: 35 } }),
+  ];
+}
+
 // =========================================================================
 // 1. EXAM PAPER SECTION (Portrait A4 — Official MoEYS / Hun Sen Skun NGS Template)
 // =========================================================================
-function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
+async function buildExamPaperSection(pkg: ExamPackage): Promise<ISectionOptions> {
   const m = pkg.metadata;
   const children: (Paragraph | Table)[] = [];
   const ngsSections = buildOfficialNgsSections(pkg.items);
@@ -259,48 +607,89 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
     )
   );
 
-  // Lower Banner Table (Left: ពិន្ទុ stamp | Center: វិញ្ញាសា ៖ / Grade / Duration / Total / ប្រធាន | Right: អក្សរសម្ងាត់ Box)
+  // Lower Banner Table (Left: circular ពិន្ទុ stamp | Center: វិញ្ញាសា ៖ / Grade / Duration / Total / ប្រធាន | Right: អក្សរសម្ងាត់ Box)
+  const scoreStampPng = await renderScoreStampPngBytes(toKhmerDigits(m.totalScore));
+  const scoreStampCell = scoreStampPng
+    ? makeCell(
+        [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 0, after: 0 },
+            children: [
+              new ImageRun({
+                data: scoreStampPng,
+                type: 'png',
+                transformation: { width: 82, height: 82 },
+              }),
+            ],
+          }),
+        ],
+        {
+          widthPct: 16,
+          borders: NO_BORDERS,
+          vAlign: 'center',
+          margins: { top: 10, bottom: 10, left: 20, right: 20 },
+        }
+      )
+    : makeCell(
+        [
+          pRich('ពិន្ទុ', { bold: true, size: 20, align: AlignmentType.CENTER, spaceAfter: 20 }),
+          pRich('--------', { size: 18, align: AlignmentType.CENTER, spaceAfter: 20 }),
+          pRich(toKhmerDigits(m.totalScore), { bold: true, size: 20, align: AlignmentType.CENTER }),
+        ],
+        {
+          widthPct: 16,
+          borders: ALL_BLACK_BORDERS,
+          margins: { top: 90, bottom: 90, left: 40, right: 40 },
+        }
+      );
+
   const bannerTable = new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({
         children: [
-          makeCell(
-            [
-              pRich('ពិន្ទុ', { bold: true, size: 20, align: AlignmentType.CENTER, spaceAfter: 20 }),
-              pRich('--------', { size: 18, align: AlignmentType.CENTER, spaceAfter: 20 }),
-              pRich(toKhmerDigits(m.totalScore), { bold: true, size: 20, align: AlignmentType.CENTER }),
-            ],
-            { widthPct: 16, margins: { top: 90, bottom: 90, left: 40, right: 40 } }
-          ),
+          scoreStampCell,
           makeCell(
             [
               pMoul(
                 `វិញ្ញាសា ៖ ${m.subject}${m.track !== 'ទូទៅ' ? ` (${m.track})` : ''}     ${m.grade}`,
-                21,
+                22,
                 AlignmentType.CENTER,
-                25
+                30
               ),
               pRich(
                 `រយៈពេល ${toKhmerDigits(m.durationMinutes)} នាទី       ពិន្ទុសរុប ${toKhmerDigits(m.totalScore)}`,
-                { bold: true, size: 21, align: AlignmentType.CENTER, spaceAfter: 25 }
+                { bold: true, size: 22, align: AlignmentType.CENTER, spaceAfter: 30 }
               ),
               pMoul('ប្រធាន', 21, AlignmentType.CENTER, 10),
             ],
-            { widthPct: 59, borders: NO_BORDERS, margins: { top: 40, bottom: 40, left: 60, right: 60 } }
+            { widthPct: 58, borders: NO_BORDERS, vAlign: 'center', margins: { top: 40, bottom: 40, left: 50, right: 50 } }
           ),
           makeCell(
             [
-              pRich('អក្សរសម្ងាត់..................', { bold: true, size: 18, align: AlignmentType.CENTER }),
+              new Table({
+                width: { size: 100, type: WidthType.PERCENTAGE },
+                rows: [
+                  new TableRow({
+                    children: [
+                      makeCell(
+                        [pRich('អក្សរសម្ងាត់ ................', { bold: true, size: 18, align: AlignmentType.CENTER, spaceBefore: 10, spaceAfter: 10 })],
+                        { widthPct: 100, borders: ALL_BLACK_BORDERS, margins: { top: 65, bottom: 65, left: 55, right: 55 } }
+                      ),
+                    ],
+                  }),
+                ],
+              }),
             ],
-            { widthPct: 25, margins: { top: 65, bottom: 65, left: 40, right: 40 } }
+            { widthPct: 26, borders: NO_BORDERS, vAlign: 'top', margins: { top: 40, bottom: 20, left: 30, right: 0 } }
           ),
         ],
       }),
     ],
   });
   children.push(bannerTable);
-  children.push(pRich('', { spaceBefore: 30, spaceAfter: 10 }));
+  children.push(pRich('', { spaceBefore: 30, spaceAfter: 20 }));
 
   const buildBorderlessGrid = (cellsContent: (Paragraph[])[], cols: number): Table => {
     const rows: TableRow[] = [];
@@ -326,12 +715,27 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
   // Official NGS Body Sections (I., II., III. ...)
   for (const sec of ngsSections) {
     children.push(
-      pRich(`${sec.romanLabel}.  ${sec.title} (${toKhmerDigits(sec.totalPoints)}ពិន្ទុ)`, {
-        bold: true,
-        size: 22,
-        color: COLOR_INK,
-        spaceBefore: 100,
-        spaceAfter: 45,
+      new Paragraph({
+        alignment: AlignmentType.LEFT,
+        spacing: { before: 140, after: 80, line: 320 },
+        indent: { left: 460, hanging: 460 },
+        tabStops: [{ type: TabStopType.LEFT, position: 460 }],
+        children: [
+          new TextRun({
+            text: `${sec.romanLabel}.\t`,
+            bold: true,
+            font: FONT_BODY,
+            size: 23,
+            color: COLOR_INK,
+          }),
+          new TextRun({
+            text: `${sec.title} (${toKhmerDigits(sec.totalPoints)}ពិន្ទុ)`,
+            bold: true,
+            font: FONT_BODY,
+            size: 23,
+            color: COLOR_INK,
+          }),
+        ],
       })
     );
 
@@ -340,27 +744,21 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
         if (item.contextPassage) {
           children.push(
             pRich(`អត្ថបទ ៖ ${item.contextPassage}`, {
-              size: 20,
+              size: 21,
               color: COLOR_INK,
-              indentLeft: 320,
-              spaceBefore: 30,
-              spaceAfter: 20,
+              indentLeft: 340,
+              spaceBefore: 35,
+              spaceAfter: 25,
             })
           );
         }
-        children.push(
-          pRich(`${khmerNum}.  (${toKhmerDigits(item.points)} ពិន្ទុ)  ${item.prompt}`, {
-            size: 21,
-            indentLeft: 260,
-            spaceBefore: 45,
-            spaceAfter: 25,
-          })
-        );
+        const qBlocks = await buildNgsQuestionWithCasesBlocks(khmerNum, item.points, item.prompt);
+        children.push(...qBlocks);
         const opts = resolveMcqOptions(item);
         if (opts.length > 0) {
           const cols = shouldUseFourColMcq(opts) ? 4 : 2;
           const optCells = opts.map((opt) => [
-            pRich(`☐  ${opt.label}.  ${opt.text}`, { size: 20, spaceBefore: 10, spaceAfter: 10 }),
+            pRich(`☐  ${opt.label}.  ${opt.text}`, { size: 21, spaceBefore: 12, spaceAfter: 12 }),
           ]);
           children.push(buildBorderlessGrid(optCells, cols));
         }
@@ -373,22 +771,16 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
         if (item.contextPassage) {
           children.push(
             pRich(`អត្ថបទ ៖ ${item.contextPassage}`, {
-              size: 20,
+              size: 21,
               color: COLOR_INK,
-              indentLeft: 320,
-              spaceBefore: 30,
-              spaceAfter: 20,
+              indentLeft: 340,
+              spaceBefore: 35,
+              spaceAfter: 25,
             })
           );
         }
-        children.push(
-          pRich(`${khmerNum}.  (${toKhmerDigits(item.points)} ពិន្ទុ)  ${item.prompt}`, {
-            size: 21,
-            indentLeft: 260,
-            spaceBefore: 55,
-            spaceAfter: 25,
-          })
-        );
+        const qBlocks = await buildNgsQuestionWithCasesBlocks(khmerNum, item.points, item.prompt);
+        children.push(...qBlocks);
         if (item.subItems && item.subItems.length > 0) {
           const formulaGrid = isFormulaSubItemGrid(item.subItems);
           const twoColProse = shouldUseTwoColProseSubs(item.subItems);
@@ -397,10 +789,10 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
               const fmt = formatNgsSubDisplay(sub.subLabel, sub.prompt, si, formulaGrid);
               return [
                 pRich(`${fmt.badge}  ${fmt.prompt}`, {
-                  size: 20,
-                  indentLeft: 240,
-                  spaceBefore: 12,
-                  spaceAfter: 12,
+                  size: 21,
+                  indentLeft: 260,
+                  spaceBefore: 18,
+                  spaceAfter: 18,
                 }),
               ];
             });
@@ -410,10 +802,10 @@ function buildExamPaperSection(pkg: ExamPackage): ISectionOptions {
               const fmt = formatNgsSubDisplay(sub.subLabel, sub.prompt, si, false);
               children.push(
                 pRich(`${fmt.badge}  ${fmt.prompt}`, {
-                  size: 21,
-                  indentLeft: 500,
-                  spaceBefore: 22,
-                  spaceAfter: 22,
+                  size: 22,
+                  indentLeft: 720,
+                  spaceBefore: 28,
+                  spaceAfter: 28,
                 })
               );
             });
@@ -1585,7 +1977,8 @@ function createNoProofExamDoc(sections: ISectionOptions[]): Document {
 export async function generateExamPaperDocxBlob(
   pkg: ExamPackage
 ): Promise<{ blob: Blob; fileName: string }> {
-  const doc = createNoProofExamDoc([buildExamPaperSection(pkg)]);
+  const paperSection = await buildExamPaperSection(pkg);
+  const doc = createNoProofExamDoc([paperSection]);
   const blob = await Packer.toBlob(doc);
   const fileName = `វិញ្ញាសា_${sanitizeDocxNamePart(pkg.metadata.examTitle)}_${sanitizeDocxNamePart(pkg.metadata.subject)}_${sanitizeDocxNamePart(pkg.metadata.grade)}.docx`;
   return { blob, fileName };
@@ -1641,12 +2034,13 @@ export async function exportQuestionCardsDocx(pkg: ExamPackage) {
 }
 
 export async function exportFullExamBundleDocx(pkg: ExamPackage) {
-  const [answerSection, cardSections] = await Promise.all([
+  const [paperSection, answerSection, cardSections] = await Promise.all([
+    buildExamPaperSection(pkg),
     buildAnswerKeySection(pkg),
     buildQuestionCardsSections(pkg),
   ]);
   const doc = createNoProofExamDoc([
-    buildExamPaperSection(pkg),
+    paperSection,
     answerSection,
     buildBlueprintSection(pkg),
     ...cardSections,
